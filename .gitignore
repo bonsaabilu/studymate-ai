@@ -1,0 +1,23 @@
+# --- Secrets (NEVER commit) ---
+.env
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# --- Virtual environment ---
+.venv/
+venv/
+env/
+
+# --- App runtime data (uploads, vector DB, sqlite) ---
+data/
+
+# --- OS / editors ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
