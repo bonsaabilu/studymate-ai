@@ -1,0 +1,28 @@
+# Things Docker must NOT copy into the image.
+
+# Secrets — never bake the API key into an image. Pass it as an env var.
+.env
+*.env
+!.env.example
+
+# Local virtual environment and caches (large and machine-specific).
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+
+# Local runtime data (uploads, vector DB, SQLite). Created at runtime.
+data/
+*.db
+*.sqlite3
+
+# Git and editor files.
+.git/
+.gitignore
+.idea/
+.vscode/
+
+# Tests and docs are not needed to run the app.
+tests/
