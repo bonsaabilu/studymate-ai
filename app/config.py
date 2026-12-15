@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     gemini_temperature: float = 0.3
     gemini_max_output_tokens: int = 2048
 
+    # --- AI Agent Mode (decision loop + tool calling) ---
+    agent_enabled: bool = True
+    agent_max_steps: int = 6             # how many think->act->observe cycles to allow
+    agent_temperature: float = 0.2       # planning should be fairly deterministic
+
     # --- Embeddings (ALWAYS local, on CPU) ---
     embedding_model: str = "sentence-transformers/all-MiniLM-L6-v2"
     embedding_batch_size: int = 32

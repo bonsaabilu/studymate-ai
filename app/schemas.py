@@ -156,6 +156,48 @@ class QuizResult(BaseModel):
 
 
 # --------------------------------------------------------------------------- #
+# AI Agent Mode
+# --------------------------------------------------------------------------- #
+class AgentRequest(BaseModel):
+    """A request handed to the autonomous agent."""
+
+    message: str
+    session_id: Optional[str] = None
+    document_ids: Optional[List[str]] = None
+    max_steps: Optional[int] = None
+
+
+class AgentStep(BaseModel):
+    """One iteration of the agent's decision loop."""
+
+    step: int
+    thought: str = ""
+    tool: str = ""                                  # a tool name, or "final_answer"
+    arguments: Dict[str, Any] = Field(default_factory=dict)
+    observation: str = ""
+    citations: List[Citation] = Field(default_factory=list)
+
+
+class AgentResponse(BaseModel):
+    session_id: str
+    answer: str
+    citations: List[Citation] = Field(default_factory=list)
+    steps: List[AgentStep] = Field(default_factory=list)
+    tools_used: List[str] = Field(default_factory=list)
+    model: str = ""
+    cached: bool = False
+    stopped_reason: str = "final_answer"            # "final_answer" or "max_steps"
+
+
+class AgentToolInfo(BaseModel):
+    """A description of one tool the agent can call."""
+
+    name: str
+    description: str
+    arguments: Dict[str, str] = Field(default_factory=dict)
+
+
+# --------------------------------------------------------------------------- #
 # Health / settings
 # --------------------------------------------------------------------------- #
 class HealthOut(BaseModel):

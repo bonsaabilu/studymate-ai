@@ -18,7 +18,8 @@ from app import __version__
 from app.config import BASE_DIR, get_settings
 from app.database import init_db
 from app.rag.ingestion import requeue_unfinished_documents
-from app.routers import chat, documents, health, study
+from app.routers import agent, chat, documents, health, study
+from app.services.agent import AgentError
 from app.services.gemini import GeminiError, GeminiNotConfigured
 from app.services.study import StudyError
 
@@ -83,11 +84,17 @@ async def _handle_study_error(request: Request, exc: StudyError) -> JSONResponse
     return JSONResponse(status_code=400, content={"detail": str(exc)})
 
 
+@app.exception_handler(AgentError)
+async def _handle_agent_error(request: Request, exc: AgentError) -> JSONResponse:
+    return JSONResponse(status_code=400, content={"detail": str(exc)})
+
+
 # --- API routes ------------------------------------------------------------ #
 app.include_router(health.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
 app.include_router(study.router)
+app.include_router(agent.router)
 
 
 # --- Frontend -------------------------------------------------------------- #

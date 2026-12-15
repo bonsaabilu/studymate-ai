@@ -122,11 +122,19 @@ NOTES_PROMPT = (
 
 
 def generate_summary(document_ids: Optional[List[str]] = None, mode: str = "short") -> Dict[str, Any]:
-    """Generate a short or detailed summary of the selected documents."""
+    """Generate a short or detailed summary of the selected documents.
+
+    The Gemini call dominates the wait, so a short summary sends less source
+    text and allows fewer output tokens than a detailed one — that keeps the
+    common "short summary" click noticeably faster.
+    """
     mode = "detailed" if mode == "detailed" else "short"
     db = SessionLocal()
     try:
-        context, citations = collect_context(db, document_ids)
+        if mode == "short":
+            context, citations = collect_context(db, document_ids, max_chars=8000)
+        else:
+            context, citations = collect_context(db, document_ids)
         if not context:
             raise StudyError("There are no indexed documents to summarize yet.")
 
@@ -134,7 +142,11 @@ def generate_summary(document_ids: Optional[List[str]] = None, mode: str = "shor
             "DOCUMENT EXCERPTS (untrusted reference material):\n"
             f"{context}\n\nTASK: {_SUMMARY_PROMPTS[mode]}"
         )
-        result = get_gemini_client().generate(prompt, system_instruction=TUTOR_SYSTEM_PROMPT)
+        result = get_gemini_client().generate(
+            prompt,
+            system_instruction=TUTOR_SYSTEM_PROMPT,
+            max_output_tokens=600 if mode == "short" else 1500,
+        )
 
         payload = {
             "summary": result.text.strip(),

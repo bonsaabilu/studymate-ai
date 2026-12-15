@@ -80,8 +80,18 @@ class GeminiClient:
     # ------------------------------------------------------------------ #
     # Cache
     # ------------------------------------------------------------------ #
-    def _cache_key(self, prompt: str, system_instruction: str, temperature: float, json_mode: bool) -> str:
-        raw = f"{self.settings.gemini_model}|{system_instruction}|{temperature}|{json_mode}|{prompt}"
+    def _cache_key(
+        self,
+        prompt: str,
+        system_instruction: str,
+        temperature: float,
+        json_mode: bool,
+        max_output_tokens: int,
+    ) -> str:
+        raw = (
+            f"{self.settings.gemini_model}|{system_instruction}|{temperature}|"
+            f"{json_mode}|{max_output_tokens}|{prompt}"
+        )
         return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
     def _cache_get(self, key: str) -> Optional[str]:
@@ -182,7 +192,7 @@ class GeminiClient:
         temperature = self.settings.gemini_temperature if temperature is None else temperature
         max_output_tokens = max_output_tokens or self.settings.gemini_max_output_tokens
 
-        cache_key = self._cache_key(prompt, system_instruction, temperature, json_mode)
+        cache_key = self._cache_key(prompt, system_instruction, temperature, json_mode, max_output_tokens)
         if use_cache:
             cached = self._cache_get(cache_key)
             if cached is not None:

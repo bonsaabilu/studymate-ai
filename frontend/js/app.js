@@ -18,6 +18,8 @@
  *   GET    /api/chat/sessions/{id}
  *   DELETE /api/chat/sessions/{id}
  *   POST   /api/study/summary | /notes | /explain | /quiz | /quiz/score
+ *   POST   /api/agent                     (autonomous agent: plans + calls tools)
+ *   GET    /api/agent/tools
  * ========================================================================= */
 
 /* ---------- Tiny DOM helpers ---------- */
@@ -155,6 +157,7 @@ const state = {
   notesSelection: new Set(), // document ids selected on the notes page
   quizSelection: new Set(), // document ids selected on the quiz page
   chatSessionId: null,
+  agentSessionId: null, // conversation id used by the AI Agent view
   quiz: null, // the quiz currently displayed
   pollTimer: null,
   timer: { running: false, remaining: 25 * 60, handle: null },
@@ -163,6 +166,7 @@ const state = {
 const VIEW_META = {
   dashboard: ["Dashboard", "Your study overview"],
   chat: ["AI Chat", "Ask questions grounded in your documents"],
+  agent: ["AI Agent", "An autonomous assistant that plans and uses tools"],
   documents: ["My Documents", "Upload, index and manage your library"],
   notes: ["Study Notes", "Summaries, revision notes and explanations"],
   quiz: ["Quiz Center", "Test yourself with generated questions"],
@@ -185,15 +189,20 @@ function switchView(view) {
   const meta = VIEW_META[view] || ["StudyMate AI", ""];
   el("page-title").textContent = meta[0];
   el("page-subtitle").textContent = meta[1];
+  const crumbs = el("crumbs");
+  if (crumbs) crumbs.textContent = "StudyMate AI / " + meta[0];
 
   // Close the mobile sidebar after a navigation click.
   el("sidebar").classList.remove("open");
+  const backdrop = el("sidebar-backdrop");
+  if (backdrop) backdrop.classList.remove("show");
 
   // Load fresh data for the view we just opened.
   if (view === "dashboard") loadStats();
   if (view === "documents") loadDocuments();
   if (view === "chat") loadSessions();
-  if (view === "notes") renderDocumentChips();
+  if (view === "agent") loadAgentView();
+  if (view === "notes") renderNotesDocDropdown();
   if (view === "quiz") renderDocumentChips();
   if (view === "settings") loadSettings();
 }
@@ -208,13 +217,19 @@ async function loadHealth() {
     el("sb-status-text").textContent = "Online";
     el("sb-version").textContent = "v" + health.version + " · " + health.documents_indexed + " indexed";
     el("dash-system").innerHTML =
-      '<div class="muted">Embedding model: <strong>' +
+      '<div class="inline" style="flex-wrap:wrap;gap:28px;">' +
+      '<div><div class="muted">Embedding model</div><div><strong>' +
       escapeHtml(health.embedding_model) +
-      "</strong><br>Answer model: <strong>" +
+      "</strong></div></div>" +
+      '<div><div class="muted">Answer model</div><div><strong>' +
       escapeHtml(health.llm_model) +
-      "</strong><br>Gemini: <strong>" +
-      (health.gemini_configured ? "configured" : "missing API key") +
-      "</strong></div>";
+      "</strong></div></div>" +
+      '<div><div class="muted">Gemini</div><div>' +
+      (health.gemini_configured
+        ? '<span class="badge indexed">configured</span>'
+        : '<span class="badge failed">missing API key</span>') +
+      "</div></div>" +
+      "</div>";
   } catch (err) {
     el("sb-status").className = "status-dot warn";
     el("sb-status-text").textContent = "Offline";
@@ -241,9 +256,11 @@ async function loadStats() {
         stats.recent_documents
           .map(
             (doc) =>
-              "<tr><td>" +
+              '<tr><td><div class="file-cell"><span class="file-icon">' +
+              fileIcon(doc.file_type) +
+              '</span><span class="file-name">' +
               escapeHtml(doc.filename) +
-              "</td><td>" +
+              "</span></div></td><td>" +
               statusBadge(doc.status) +
               "</td><td>" +
               doc.num_chunks +
@@ -284,6 +301,18 @@ function formatDate(iso) {
   return date.toLocaleString();
 }
 
+/* Small inline SVG marked per file type (PDF / DOCX / plain text). */
+function fileIcon(type) {
+  const value = String(type || "").toLowerCase();
+  if (value.includes("pdf")) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/><path d="M8.5 13h7M8.5 16.5h4"/></svg>';
+  }
+  if (value.includes("doc")) {
+    return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/><path d="M8.5 12h7M8.5 15h7M8.5 18h4"/></svg>';
+  }
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/><path d="M8.5 13h7M8.5 16.5h2.5"/></svg>';
+}
+
 async function loadDocuments() {
   try {
     state.documents = await api("/api/documents");
@@ -309,7 +338,11 @@ function renderDocuments() {
       return (
         "<tr>" +
         "<td>" +
+        '<div class="file-cell"><span class="file-icon">' +
+        fileIcon(doc.file_type) +
+        '</span><span class="file-name">' +
         escapeHtml(doc.filename) +
+        "</span></div>" +
         error +
         "</td>" +
         '<td><span class="badge type">' +
@@ -409,11 +442,10 @@ async function reprocessDocument(id) {
   }
 }
 
-/* Update the chat scope select and the notes/quiz chip lists. */
-function updateDocumentSelectors() {
-  // Chat scope select: "All documents" plus each indexed document.
-  const select = el("chat-doc-select");
-  const previous = select.value;
+/* Update the chat + agent scope selects and the notes/quiz chip lists. */
+function fillScopeSelect(selectId, previous) {
+  const select = el(selectId);
+  if (!select) return;
   const options = ['<option value="">All documents</option>'];
   state.documents
     .filter((doc) => doc.status === "indexed")
@@ -422,7 +454,16 @@ function updateDocumentSelectors() {
     });
   select.innerHTML = options.join("");
   if (previous && state.documents.some((doc) => doc.id === previous)) select.value = previous;
+}
+
+function updateDocumentSelectors() {
+  const chatSelect = el("chat-doc-select");
+  fillScopeSelect("chat-doc-select", chatSelect.value);
   updateChatScopeLabel();
+
+  const agentSelect = el("agent-doc-select");
+  fillScopeSelect("agent-doc-select", agentSelect ? agentSelect.value : "");
+  updateAgentScopeLabel();
 }
 
 function updateChatScopeLabel() {
@@ -431,30 +472,84 @@ function updateChatScopeLabel() {
   el("chat-scope").textContent = "Searching: " + (option ? option.textContent : "all documents");
 }
 
-/* Render the clickable document "chips" used on the notes and quiz pages. */
+/* Render the clickable document "chips" used on the quiz page. */
 function renderDocumentChips() {
+  const container = el("quiz-doc-chips");
+  if (!container) return;
   const indexed = state.documents.filter((doc) => doc.status === "indexed");
-  const build = (containerId, selection) => {
-    const container = el(containerId);
-    if (!indexed.length) {
-      container.innerHTML = '<span class="muted">No indexed documents yet.</span>';
-      return;
-    }
-    container.innerHTML = indexed
+  if (!indexed.length) {
+    container.innerHTML = '<span class="muted">No indexed documents yet.</span>';
+    return;
+  }
+  container.innerHTML = indexed
+    .map(
+      (doc) =>
+        '<span class="chip' +
+        (state.quizSelection.has(doc.id) ? " selected" : "") +
+        '" data-id="' +
+        doc.id +
+        '">' +
+        escapeHtml(doc.filename) +
+        "</span>"
+    )
+    .join("");
+}
+
+/* Study Notes uses a multi-select dropdown to choose which documents to use. */
+function renderNotesDocDropdown() {
+  const panel = el("notes-doc-panel");
+  if (!panel) return;
+  const indexed = state.documents.filter((doc) => doc.status === "indexed");
+
+  // Forget any selection whose document was deleted.
+  Array.from(state.notesSelection).forEach((id) => {
+    if (!indexed.some((doc) => doc.id === id)) state.notesSelection.delete(id);
+  });
+
+  if (!indexed.length) {
+    panel.innerHTML = '<div class="dropdown-empty">No indexed documents yet.</div>';
+    updateNotesDocLabel();
+    return;
+  }
+
+  panel.innerHTML =
+    '<div class="dropdown-actions">' +
+    '<button type="button" class="link-btn" data-doc-action="all">Select all</button>' +
+    '<button type="button" class="link-btn" data-doc-action="none">Clear</button>' +
+    "</div>" +
+    indexed
       .map(
         (doc) =>
-          '<span class="chip' +
-          (selection.has(doc.id) ? " selected" : "") +
-          '" data-id="' +
+          '<label class="dropdown-item">' +
+          '<input type="checkbox" value="' +
           doc.id +
-          '">' +
+          '"' +
+          (state.notesSelection.has(doc.id) ? " checked" : "") +
+          " />" +
+          '<span class="di-name">' +
           escapeHtml(doc.filename) +
-          "</span>"
+          "</span>" +
+          '<span class="di-meta">' +
+          doc.num_chunks +
+          " chunks</span></label>"
       )
       .join("");
-  };
-  build("notes-doc-chips", state.notesSelection);
-  build("quiz-doc-chips", state.quizSelection);
+  updateNotesDocLabel();
+}
+
+/* Update the dropdown button text to summarise the current selection. */
+function updateNotesDocLabel() {
+  const label = el("notes-doc-value");
+  if (!label) return;
+  const count = state.notesSelection.size;
+  if (!count) {
+    label.textContent = "All indexed documents";
+  } else if (count === 1) {
+    const doc = state.documents.find((item) => state.notesSelection.has(item.id));
+    label.textContent = doc ? doc.filename : "1 document selected";
+  } else {
+    label.textContent = count + " documents selected";
+  }
 }
 
 function toggleChip(event, selection) {
@@ -610,6 +705,174 @@ async function deleteChatSession(sessionId) {
     else await loadSessions();
   } catch (err) {
     toast(err.message, "error");
+  }
+}
+
+/* ===================================================================== *
+ * AI Agent Mode
+ * ===================================================================== */
+function updateAgentScopeLabel() {
+  const select = el("agent-doc-select");
+  const label = el("agent-scope");
+  if (!select || !label) return;
+  const option = select.options[select.selectedIndex];
+  label.textContent = "Scope: " + (option ? option.textContent : "all documents");
+}
+
+async function loadAgentTools() {
+  try {
+    const tools = await api("/api/agent/tools");
+    el("agent-tools").innerHTML = tools
+      .map(
+        (tool) =>
+          '<span class="chip" title="' +
+          escapeHtml(tool.description) +
+          '">' +
+          escapeHtml(tool.name) +
+          "</span>"
+      )
+      .join("");
+  } catch (err) {
+    el("agent-tools").innerHTML = '<span class="muted">Could not load tools.</span>';
+  }
+}
+
+function loadAgentView() {
+  updateDocumentSelectors();
+  if (!el("agent-messages").children.length) startNewAgentRun();
+}
+
+function startNewAgentRun() {
+  state.agentSessionId = null;
+  el("agent-messages").innerHTML = "";
+  el("agent-status").textContent = "";
+  el("agent-trace").innerHTML =
+    '<div class="empty">The agent\'s plan, tool calls and observations will appear here.</div>';
+  addAgentMessage(
+    "assistant",
+    "Hi! Tell me what you want to do and I'll plan the steps, then use my tools. " +
+      'For example: "Summarize chapter 2, then quiz me on the key ideas."',
+    []
+  );
+}
+
+function addAgentMessage(role, content, citations, options = {}) {
+  const messages = el("agent-messages");
+  const node = document.createElement("div");
+  node.className = "msg " + role;
+  const avatar = role === "user" ? "You" : "AG";
+  let body;
+  if (options.html) {
+    body = content;
+  } else if (role === "assistant") {
+    body = '<div class="markdown">' + renderMarkdown(content) + "</div>";
+  } else {
+    body = "<div>" + escapeHtml(content) + "</div>";
+  }
+  node.innerHTML =
+    '<div class="avatar">' +
+    avatar +
+    '</div><div class="bubble">' +
+    body +
+    (options.insufficient
+      ? '<div class="insufficient">The agent stopped before finishing — try a more specific request.</div>'
+      : "") +
+    renderCitations(citations) +
+    "</div>";
+  messages.appendChild(node);
+  messages.scrollTop = messages.scrollHeight;
+  return node;
+}
+
+function renderAgentTrace(steps, stoppedReason) {
+  const container = el("agent-trace");
+  if (!steps || !steps.length) {
+    container.innerHTML = '<div class="empty">No steps were recorded.</div>';
+    return;
+  }
+  container.innerHTML = steps
+    .map((step) => {
+      const isFinal = step.tool === "final_answer";
+      const label = isFinal ? "Final answer" : escapeHtml(step.tool);
+      const hasArgs = step.arguments && Object.keys(step.arguments).length;
+      const args = hasArgs
+        ? '<div class="args">input: ' + escapeHtml(JSON.stringify(step.arguments)) + "</div>"
+        : "";
+      return (
+        '<div class="trace-step' +
+        (isFinal ? " final" : "") +
+        '">' +
+        '<div class="head"><span class="tool">' +
+        label +
+        '</span><span class="muted">Step ' +
+        step.step +
+        "</span></div>" +
+        (step.thought ? '<div class="thought">' + escapeHtml(step.thought) + "</div>" : "") +
+        args +
+        '<div class="obs">' +
+        escapeHtml(step.observation || "") +
+        "</div>" +
+        "</div>"
+      );
+    })
+    .join("");
+  if (stoppedReason === "max_steps") {
+    container.innerHTML +=
+      '<div class="insufficient">Stopped after reaching the step limit.</div>';
+  }
+}
+
+async function sendAgentMessage() {
+  const input = el("agent-input");
+  const message = input.value.trim();
+  if (!message) {
+    toast("Tell the agent what you need first.", "error");
+    return;
+  }
+
+  const button = el("agent-send-btn");
+  button.disabled = true;
+  input.value = "";
+  addAgentMessage("user", message, []);
+
+  const thinking = addAgentMessage(
+    "assistant",
+    '<span class="spinner"></span> Planning and choosing tools…',
+    [],
+    { html: true }
+  );
+  el("agent-status").innerHTML = '<span class="spinner"></span> Working…';
+
+  const documentIds = el("agent-doc-select").value ? [el("agent-doc-select").value] : null;
+
+  try {
+    const response = await api("/api/agent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: message,
+        session_id: state.agentSessionId,
+        document_ids: documentIds,
+      }),
+    });
+
+    thinking.remove();
+    state.agentSessionId = response.session_id;
+    addAgentMessage("assistant", response.answer, response.citations, {
+      insufficient: response.stopped_reason === "max_steps",
+    });
+    renderAgentTrace(response.steps, response.stopped_reason);
+    el("agent-status").textContent = response.tools_used.length
+      ? response.tools_used.length + " tool call(s)"
+      : "answered directly";
+  } catch (err) {
+    thinking.remove();
+    addAgentMessage("assistant", "Sorry, something went wrong: " + err.message, []);
+    el("agent-status").textContent = "";
+    toast(err.message, "error");
+  } finally {
+    button.disabled = false;
+    input.focus();
   }
 }
 
@@ -1018,7 +1281,34 @@ function wireEvents() {
     btn.addEventListener("click", () => switchView(btn.dataset.goto));
   });
 
-  el("menu-btn").addEventListener("click", () => el("sidebar").classList.toggle("open"));
+  el("menu-btn").addEventListener("click", () => {
+    el("sidebar").classList.toggle("open");
+    const backdrop = el("sidebar-backdrop");
+    if (backdrop) backdrop.classList.toggle("show", el("sidebar").classList.contains("open"));
+  });
+
+  // Clicking the dimmed backdrop closes the mobile sidebar.
+  const backdrop = el("sidebar-backdrop");
+  if (backdrop) {
+    backdrop.addEventListener("click", () => {
+      el("sidebar").classList.remove("open");
+      backdrop.classList.remove("show");
+    });
+  }
+
+  // Collapsible sidebar (state persisted between visits).
+  const collapseBtn = el("collapse-btn");
+  if (collapseBtn) {
+    collapseBtn.addEventListener("click", () => {
+      const collapsed = document.body.classList.toggle("sidebar-collapsed");
+      try {
+        localStorage.setItem("sm-sidebar-collapsed", collapsed ? "1" : "0");
+      } catch (err) {
+        /* private mode — ignore */
+      }
+    });
+  }
+
   el("refresh-btn").addEventListener("click", refreshCurrentView);
 
   // --- Documents page ---
@@ -1073,8 +1363,63 @@ function wireEvents() {
     }
   });
 
+  // --- Agent page ---
+  el("agent-send-btn").addEventListener("click", sendAgentMessage);
+  el("agent-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendAgentMessage();
+    }
+  });
+  el("agent-doc-select").addEventListener("change", updateAgentScopeLabel);
+  el("new-agent-btn").addEventListener("click", startNewAgentRun);
+  const suggestions = el("agent-suggestions");
+  if (suggestions) {
+    suggestions.addEventListener("click", (e) => {
+      const button = e.target.closest(".suggestion");
+      if (!button) return;
+      el("agent-input").value = button.dataset.suggest || "";
+      sendAgentMessage();
+    });
+  }
+
   // --- Notes page ---
-  el("notes-doc-chips").addEventListener("click", (e) => toggleChip(e, state.notesSelection));
+  const notesDropdown = el("notes-doc-dropdown");
+  const notesToggle = el("notes-doc-toggle");
+  const notesPanel = el("notes-doc-panel");
+  if (notesDropdown && notesToggle && notesPanel) {
+    notesToggle.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const open = notesDropdown.classList.toggle("open");
+      notesToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    notesPanel.addEventListener("change", (e) => {
+      const box = e.target.closest('input[type="checkbox"]');
+      if (!box) return;
+      if (box.checked) state.notesSelection.add(box.value);
+      else state.notesSelection.delete(box.value);
+      updateNotesDocLabel();
+    });
+    notesPanel.addEventListener("click", (e) => {
+      const action = e.target.closest("[data-doc-action]");
+      if (!action) return;
+      if (action.dataset.docAction === "all") {
+        state.documents
+          .filter((doc) => doc.status === "indexed")
+          .forEach((doc) => state.notesSelection.add(doc.id));
+      } else {
+        state.notesSelection.clear();
+      }
+      renderNotesDocDropdown();
+    });
+    // Close the dropdown when clicking anywhere outside it.
+    document.addEventListener("click", (e) => {
+      if (!notesDropdown.contains(e.target)) {
+        notesDropdown.classList.remove("open");
+        notesToggle.setAttribute("aria-expanded", "false");
+      }
+    });
+  }
   el("summary-short-btn").addEventListener("click", () => generateSummary("short"));
   el("summary-detailed-btn").addEventListener("click", () => generateSummary("detailed"));
   el("notes-btn").addEventListener("click", generateNotes);
@@ -1093,9 +1438,19 @@ function wireEvents() {
 }
 
 async function init() {
+  // Restore the sidebar's collapsed state from the previous visit.
+  try {
+    if (localStorage.getItem("sm-sidebar-collapsed") === "1") {
+      document.body.classList.add("sidebar-collapsed");
+    }
+  } catch (err) {
+    /* private mode — ignore */
+  }
+
   wireEvents();
   updateTimerDisplay();
   startNewChat();
+  loadAgentTools();
   await loadHealth();
   try {
     state.documents = await api("/api/documents");

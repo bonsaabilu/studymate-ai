@@ -19,33 +19,41 @@
         </div>
       </div>
 
-      <button class="nav-item active" data-view="dashboard">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
-        Dashboard
+      <div class="nav-section">Workspace</div>
+
+      <button class="nav-item active" data-view="dashboard" data-label="Dashboard">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span class="nav-text">Dashboard</span>
       </button>
-      <button class="nav-item" data-view="chat">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a8 8 0 0 1-8 8H8l-5 3 1.5-5A8 8 0 1 1 21 12Z"/></svg>
-        AI Chat
+      <button class="nav-item" data-view="chat" data-label="AI Chat">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg>
+        <span class="nav-text">AI Chat</span>
       </button>
-      <button class="nav-item" data-view="documents">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3v5h5"/><path d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/></svg>
-        My Documents
+      <button class="nav-item" data-view="agent" data-label="AI Agent">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 3v5M9 13h.01M15 13h.01M9.5 16.5h5"/></svg>
+        <span class="nav-text">AI Agent</span>
       </button>
-      <button class="nav-item" data-view="notes">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
-        Study Notes
+      <button class="nav-item" data-view="documents" data-label="My Documents">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/></svg>
+        <span class="nav-text">My Documents</span>
       </button>
-      <button class="nav-item" data-view="quiz">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><circle cx="12" cy="17" r="0.6" fill="currentColor"/></svg>
-        Quiz Center
+      <button class="nav-item" data-view="notes" data-label="Study Notes">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z"/></svg>
+        <span class="nav-text">Study Notes</span>
       </button>
-      <button class="nav-item" data-view="exam">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
-        Exam Preparation
+      <button class="nav-item" data-view="quiz" data-label="Quiz Center">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg>
+        <span class="nav-text">Quiz Center</span>
       </button>
-      <button class="nav-item" data-view="settings">
-        <svg class="nav-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 7 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a1.7 1.7 0 0 0-1.7-1H1a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 3 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9 3V3a2 2 0 1 1 4 0v.1A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 9h.1a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1Z"/></svg>
-        Settings
+      <button class="nav-item" data-view="exam" data-label="Exam Preparation">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10 12 5 2 10l10 5 10-5z"/><path d="M6 12v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5"/></svg>
+        <span class="nav-text">Exam Preparation</span>
+      </button>
+
+      <div class="nav-section">System</div>
+      <button class="nav-item" data-view="settings" data-label="Settings">
+        <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        <span class="nav-text">Settings</span>
       </button>
 
       <div class="sidebar-footer">
@@ -54,18 +62,30 @@
       </div>
     </aside>
 
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
     <!-- ================= MAIN ================= -->
     <div class="main">
       <header class="topbar">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <button class="btn ghost small menu-btn" id="menu-btn" aria-label="Toggle menu">Menu</button>
-          <div>
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <button class="icon-btn collapse-btn" id="collapse-btn" aria-label="Collapse sidebar" title="Collapse sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/><path d="M14 9l-2 3 2 3"/></svg>
+          </button>
+          <div class="page-heading">
+            <div class="crumbs" id="crumbs">StudyMate AI</div>
             <h1 id="page-title">Dashboard</h1>
             <div class="subtitle" id="page-subtitle">Your study overview</div>
           </div>
         </div>
-        <div class="btn-row">
-          <button class="btn small" id="refresh-btn">Refresh</button>
+        <div class="topbar-right">
+          <button class="btn small" id="refresh-btn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg>
+            Refresh
+          </button>
+          <div class="avatar" title="StudyMate AI — local workspace">SM</div>
         </div>
       </header>
 
@@ -74,18 +94,30 @@
         <!-- ============ 1. DASHBOARD ============ -->
         <section class="view active" id="view-dashboard">
           <div class="grid cols-4" style="margin-bottom:16px;">
-            <div class="stat"><div class="label">Documents</div><div class="value" id="stat-documents">—</div><div class="hint">Uploaded files</div></div>
-            <div class="stat"><div class="label">Indexed</div><div class="value" id="stat-indexed">—</div><div class="hint">Ready to search</div></div>
-            <div class="stat"><div class="label">Chunks</div><div class="value" id="stat-chunks">—</div><div class="hint">Searchable passages</div></div>
-            <div class="stat"><div class="label">Chat sessions</div><div class="value" id="stat-sessions">—</div><div class="hint">Conversations</div></div>
+            <div class="stat violet">
+              <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"/></svg></div>
+              <div class="label">Documents</div><div class="value" id="stat-documents">—</div><div class="hint">Uploaded files</div>
+            </div>
+            <div class="stat emerald">
+              <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
+              <div class="label">Indexed</div><div class="value" id="stat-indexed">—</div><div class="hint">Ready to search</div>
+            </div>
+            <div class="stat blue">
+              <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></div>
+              <div class="label">Chunks</div><div class="value" id="stat-chunks">—</div><div class="hint">Searchable passages</div>
+            </div>
+            <div class="stat cyan">
+              <div class="stat-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"/></svg></div>
+              <div class="label">Chat sessions</div><div class="value" id="stat-sessions">—</div><div class="hint">Conversations</div>
+            </div>
           </div>
 
           <div class="grid cols-2">
-            <div class="card">
+            <div class="card accent violet lift">
               <div class="card-head"><h3>Recent documents</h3><button class="btn small" data-goto="documents">Manage</button></div>
               <div id="dash-recent"></div>
             </div>
-            <div class="card">
+            <div class="card accent blue lift">
               <div class="card-head"><h3>Quick actions</h3></div>
               <p class="muted">Start here: upload a PDF or notes, then ask questions or build a quiz.</p>
               <div class="btn-row">
@@ -93,11 +125,12 @@
                 <button class="btn" data-goto="chat">Ask the tutor</button>
                 <button class="btn" data-goto="quiz">Create a quiz</button>
               </div>
-              <div class="card" style="margin-top:16px;background:rgba(8,13,28,0.5);">
-                <div class="card-head"><h3>System</h3></div>
-                <div id="dash-system"></div>
-              </div>
             </div>
+          </div>
+
+          <div class="card accent cyan lift">
+            <div class="card-head"><h3>System information</h3><span class="muted">Local embeddings · Gemini answers</span></div>
+            <div id="dash-system"></div>
           </div>
         </section>
 
@@ -110,9 +143,9 @@
             </div>
 
             <div class="card chat-panel">
-              <div class="row-between" style="padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:8px;">
+              <div class="row-between">
                 <div>
-                  <h3 style="margin:0;font-size:15px;">Academic tutor</h3>
+                  <h3>Academic tutor</h3>
                   <div class="muted" id="chat-scope">Searching: all documents</div>
                 </div>
                 <select id="chat-doc-select" title="Limit the tutor to a specific document" style="max-width:260px;"></select>
@@ -128,9 +161,56 @@
           </div>
         </section>
 
-        <!-- ============ 3. MY DOCUMENTS ============ -->
+        <!-- ============ 3. AI AGENT MODE ============ -->
+        <section class="view" id="view-agent">
+          <div class="agent-layout">
+            <div class="card chat-panel">
+              <div class="agent-head">
+                <div class="agent-title">
+                  <div class="agent-badge">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="11" rx="3"/><path d="M12 3v5M9 13h.01M15 13h.01M9.5 16.5h5"/></svg>
+                  </div>
+                  <div>
+                    <h3>AI Agent</h3>
+                    <div class="muted">Your autonomous AI study assistant</div>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <select id="agent-doc-select" title="Limit the agent to a specific document" style="max-width:200px;"></select>
+                  <button class="btn small" id="new-agent-btn">New task</button>
+                </div>
+              </div>
+
+              <div class="agent-suggestions" id="agent-suggestions">
+                <button class="suggestion" data-suggest="Summarize Chapter 2 and create a quiz.">Summarize Chapter 2 and create a quiz</button>
+                <button class="suggestion" data-suggest="Find the most important concepts in my lecture notes.">Find the most important concepts</button>
+                <button class="suggestion" data-suggest="Explain a difficult topic using simple language.">Explain a difficult topic simply</button>
+                <button class="suggestion" data-suggest="Generate exam preparation questions from my documents.">Generate exam prep questions</button>
+                <button class="suggestion" data-suggest="Compare two topics from my uploaded notes.">Compare two topics</button>
+              </div>
+
+              <div class="messages" id="agent-messages"></div>
+
+              <div class="chat-input">
+                <textarea id="agent-input" placeholder="Tell the agent what you need — it plans the steps and uses tools. e.g. &quot;Summarize my notes, then quiz me on the key ideas.&quot;"></textarea>
+                <button class="btn primary" id="agent-send-btn">Run agent</button>
+              </div>
+            </div>
+
+            <div class="card accent violet" style="display:flex;flex-direction:column;min-height:0;">
+              <div class="card-head"><h3>Agent activity</h3><span class="muted" id="agent-status"></span></div>
+              <div class="field" style="margin-bottom:12px;">
+                <label>Available tools</label>
+                <div class="chips" id="agent-tools"><span class="muted">Loading…</span></div>
+              </div>
+              <div class="agent-trace" id="agent-trace"><div class="empty">The agent's plan, tool calls and observations will appear here.</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ 4. MY DOCUMENTS ============ -->
         <section class="view" id="view-documents">
-          <div class="card">
+          <div class="card accent blue lift">
             <div class="card-head"><h3>Upload documents</h3><span class="muted" id="upload-limit"></span></div>
             <div class="dropzone" id="dropzone">
               <div class="big">Drop files here or click to browse</div>
@@ -140,7 +220,7 @@
             <div id="upload-progress" class="muted" style="margin-top:12px;"></div>
           </div>
 
-          <div class="card">
+          <div class="card accent violet lift">
             <div class="card-head">
               <h3>My library</h3>
               <button class="btn small" id="reload-docs-btn">Reload</button>
@@ -149,71 +229,99 @@
           </div>
         </section>
 
-        <!-- ============ 4. STUDY NOTES ============ -->
+        <!-- ============ 5. STUDY NOTES ============ -->
         <section class="view" id="view-notes">
-          <div class="card">
-            <div class="card-head"><h3>Generate study material</h3></div>
-            <div class="field">
-              <label>Documents to use (leave empty to use all indexed documents)</label>
-              <div class="chips" id="notes-doc-chips"></div>
+          <div class="card accent violet lift">
+            <div class="card-head">
+              <h3>Generate study material</h3>
+              <span class="muted">Answers grounded in your own documents</span>
             </div>
+
             <div class="field">
-              <label>Explain a specific topic (optional)</label>
+              <label for="notes-doc-toggle">Documents to use</label>
+              <div class="dropdown" id="notes-doc-dropdown">
+                <button type="button" class="dropdown-toggle" id="notes-doc-toggle" aria-haspopup="true" aria-expanded="false">
+                  <span class="dropdown-value" id="notes-doc-value">All indexed documents</span>
+                  <svg class="dropdown-caret" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                </button>
+                <div class="dropdown-panel" id="notes-doc-panel"></div>
+              </div>
+              <div class="hint">Leave empty to use every indexed document.</div>
+            </div>
+
+            <div class="field">
+              <label for="notes-topic">Explain a specific topic (optional)</label>
               <div class="inline">
                 <input type="text" id="notes-topic" placeholder="e.g. photosynthesis, recursion, supply and demand" style="flex:1;" />
-                <button class="btn" id="explain-btn">Explain topic</button>
+                <button class="btn" id="explain-btn">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.4.3.5.7.5 1.1v1h6v-1c0-.4.1-.8.5-1.1A6 6 0 0 0 12 3Z"/></svg>
+                  Explain topic
+                </button>
               </div>
             </div>
-            <div class="btn-row">
-              <button class="btn primary" id="summary-short-btn">Short summary</button>
-              <button class="btn" id="summary-detailed-btn">Detailed summary</button>
-              <button class="btn" id="notes-btn">Revision notes</button>
+
+            <div class="grid cols-3">
+              <button class="action-card" id="summary-short-btn">
+                <span class="ac-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
+                <span class="ac-title">Short summary</span>
+                <span class="ac-desc">A quick 5–7 point recap</span>
+              </button>
+              <button class="action-card blue" id="summary-detailed-btn">
+                <span class="ac-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/></svg></span>
+                <span class="ac-title">Detailed summary</span>
+                <span class="ac-desc">An in-depth, organised overview</span>
+              </button>
+              <button class="action-card cyan" id="notes-btn">
+                <span class="ac-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/></svg></span>
+                <span class="ac-title">Revision notes</span>
+                <span class="ac-desc">Structured notes for exam prep</span>
+              </button>
             </div>
           </div>
 
-          <div class="card">
+          <div class="card accent cyan">
             <div class="card-head"><h3>Result</h3><span class="muted" id="notes-status"></span></div>
             <div id="notes-output" class="markdown"><div class="empty">Generated notes, summaries and explanations will appear here.</div></div>
             <div id="notes-citations"></div>
           </div>
         </section>
 
-        <!-- ============ 5. QUIZ CENTER ============ -->
+        <!-- ============ 6. QUIZ CENTER ============ -->
         <section class="view" id="view-quiz">
-          <div class="card">
+          <div class="card accent violet lift">
             <div class="card-head"><h3>Build a quiz</h3></div>
             <div class="inline">
-              <div class="field" style="margin:0;">
+              <div class="field" style="margin:0;min-width:120px;">
                 <label>Multiple-choice</label>
                 <input type="number" id="quiz-mcq" value="3" min="0" max="10" />
               </div>
-              <div class="field" style="margin:0;">
+              <div class="field" style="margin:0;min-width:120px;">
                 <label>True / False</label>
                 <input type="number" id="quiz-tf" value="2" min="0" max="10" />
               </div>
-              <div class="field" style="margin:0;">
+              <div class="field" style="margin:0;min-width:120px;">
                 <label>Short answer</label>
                 <input type="number" id="quiz-sa" value="1" min="0" max="10" />
               </div>
               <button class="btn primary" id="generate-quiz-btn">Generate quiz</button>
             </div>
-            <div class="field" style="margin-top:14px;">
+            <div class="field" style="margin-top:14px;margin-bottom:0;">
               <label>Documents to quiz (leave empty to use all indexed documents)</label>
               <div class="chips" id="quiz-doc-chips"></div>
             </div>
           </div>
 
-          <div class="card">
+          <div class="card accent blue">
             <div class="card-head"><h3>Quiz</h3><span class="muted" id="quiz-status"></span></div>
             <div id="quiz-area"><div class="empty">Generate a quiz to begin.</div></div>
             <div class="btn-row" id="quiz-actions" style="margin-top:14px;"></div>
           </div>
         </section>
 
-        <!-- ============ 6. EXAM PREPARATION ============ -->
+        <!-- ============ 7. EXAM PREPARATION ============ -->
         <section class="view" id="view-exam">
           <div class="grid cols-2">
-            <div class="card">
+            <div class="card accent amber lift">
               <div class="card-head"><h3>Focus timer</h3></div>
               <p class="muted">Study in focused sprints. Work for 25 minutes, then take a 5 minute break.</p>
               <div class="timer" id="exam-timer">25:00</div>
@@ -224,7 +332,7 @@
               </div>
             </div>
 
-            <div class="card">
+            <div class="card accent blue lift">
               <div class="card-head"><h3>Practice exam</h3></div>
               <p class="muted">Generate a mixed practice exam from your indexed documents, then review your score and the explanations.</p>
               <div class="btn-row">
@@ -234,7 +342,7 @@
             </div>
           </div>
 
-          <div class="card">
+          <div class="card accent cyan">
             <div class="card-head"><h3>Revise a topic</h3></div>
             <div class="field">
               <label>Topic</label>
@@ -248,19 +356,19 @@
           </div>
         </section>
 
-        <!-- ============ 7. SETTINGS ============ -->
+        <!-- ============ 8. SETTINGS ============ -->
         <section class="view" id="view-settings">
           <div class="grid cols-2">
-            <div class="card">
+            <div class="card accent emerald lift">
               <div class="card-head"><h3>Connection</h3></div>
               <div id="settings-health"></div>
             </div>
-            <div class="card">
+            <div class="card accent violet lift">
               <div class="card-head"><h3>Engine configuration</h3></div>
               <div id="settings-config"></div>
             </div>
           </div>
-          <div class="card">
+          <div class="card accent blue">
             <div class="card-head"><h3>How to set your Gemini API key</h3></div>
             <p class="muted">StudyMate AI uses Google Gemini only for writing answers and study material. Embeddings always run locally on your CPU, so uploading and searching documents works even without an API key.</p>
             <div class="markdown">
