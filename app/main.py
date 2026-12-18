@@ -18,7 +18,8 @@ from app import __version__
 from app.config import BASE_DIR, get_settings
 from app.database import init_db
 from app.rag.ingestion import requeue_unfinished_documents
-from app.routers import agent, chat, documents, health, study
+from app.routers import admin, agent, auth, chat, documents, health, profile, study
+from app.services.admin import ensure_seed_admin
 from app.services.agent import AgentError
 from app.services.gemini import GeminiError, GeminiNotConfigured
 from app.services.study import StudyError
@@ -39,6 +40,10 @@ async def lifespan(app: FastAPI):
     init_db()
     # Re-queue documents that were still being indexed when the server stopped.
     requeue_unfinished_documents()
+    # Optional: promote the account named by ADMIN_EMAIL (no-op when unset).
+    seeded = ensure_seed_admin()
+    if seeded:
+        logger.info("Administrator role ensured for %s", seeded)
     logger.info(
         "%s v%s ready (Gemini configured: %s)",
         settings.app_name,
@@ -90,11 +95,21 @@ async def _handle_agent_error(request: Request, exc: AgentError) -> JSONResponse
 
 
 # --- API routes ------------------------------------------------------------ #
+app.include_router(auth.router)
+app.include_router(admin.router)
+app.include_router(profile.router)
 app.include_router(health.router)
 app.include_router(documents.router)
 app.include_router(chat.router)
 app.include_router(study.router)
 app.include_router(agent.router)
+
+
+# --- Uploaded profile pictures -------------------------------------------- #
+# Only the avatar folder is exposed (never the uploads folder or the database),
+# so ``User.avatar_url`` ("/media/avatars/<file>") resolves to a public image.
+settings.avatar_dir.mkdir(parents=True, exist_ok=True)
+app.mount("/media/avatars", StaticFiles(directory=str(settings.avatar_dir)), name="avatars")
 
 
 # --- Frontend -------------------------------------------------------------- #

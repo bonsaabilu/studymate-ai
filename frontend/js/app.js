@@ -20,6 +20,14 @@
  *   POST   /api/study/summary | /notes | /explain | /quiz | /quiz/score
  *   POST   /api/agent                     (autonomous agent: plans + calls tools)
  *   GET    /api/agent/tools
+ *
+ * Administrator-only (every route is also guarded on the server):
+ *   GET    /api/admin/overview
+ *   GET    /api/admin/users               (search + pagination)
+ *   GET    /api/admin/users/{id}
+ *   GET    /api/admin/users/{id}/activity
+ *   POST   /api/admin/users/{id}/disable | /reactivate | /revoke-sessions
+ *   GET    /api/admin/activity
  * ========================================================================= */
 
 /* ---------- Tiny DOM helpers ---------- */
@@ -59,9 +67,45 @@ async function api(path, options = {}) {
     }
   }
   if (!response.ok) {
-    let detail = (data && (data.detail || data.message)) || "Request failed (" + response.status + ")";
-    if (typeof detail !== "string") detail = JSON.stringify(detail);
-    throw new Error(detail);
+    // A missing or expired session sends the visitor back to the sign-in screen.
+    if (response.status === 401) handleUnauthorized();
+    throw new Error(errorDetail(data, response.status));
+  }
+  return data;
+}
+
+/* Turn an API error body into a readable message. */
+function errorDetail(data, status) {
+  let detail = (data && (data.detail || data.message)) || "Request failed (" + status + ")";
+  if (Array.isArray(detail)) {
+    detail = detail.map((item) => (item && (item.msg || item.detail)) || "Invalid value").join("; ");
+  } else if (typeof detail !== "string") {
+    detail = JSON.stringify(detail);
+  }
+  return detail;
+}
+
+/* JSON request helper used by the authentication screens. */
+async function request(path, { method = "GET", body } = {}) {
+  const options = { method };
+  if (body !== undefined) {
+    options.headers = { "Content-Type": "application/json" };
+    options.body = JSON.stringify(body);
+  }
+  const response = await fetch(path, options);
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch (err) {
+      data = { detail: text };
+    }
+  }
+  if (!response.ok) {
+    const error = new Error(errorDetail(data, response.status));
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -161,6 +205,10 @@ const state = {
   quiz: null, // the quiz currently displayed
   pollTimer: null,
   timer: { running: false, remaining: 25 * 60, handle: null },
+  theme: "light", // "light", "dark" or "system"
+  profile: null, // the signed-in user's profile (name, avatar, theme ...)
+  // Administrator dashboard: current page, filters and loaded accounts.
+  admin: { page: 1, pageSize: 20, total: 0, query: "", status: "all", users: [], detailId: null },
 };
 
 const VIEW_META = {
@@ -171,7 +219,10 @@ const VIEW_META = {
   notes: ["Study Notes", "Summaries, revision notes and explanations"],
   quiz: ["Quiz Center", "Test yourself with generated questions"],
   exam: ["Exam Preparation", "Focus timer and practice exams"],
+  profile: ["My Profile", "Your account details and picture"],
+  account: ["Account Settings", "Password, appearance and preferences"],
   settings: ["Settings", "Engine status and configuration"],
+  admin: ["Admin Dashboard", "Users, sessions and activity monitoring"],
 };
 
 /* ===================================================================== *
@@ -204,7 +255,10 @@ function switchView(view) {
   if (view === "agent") loadAgentView();
   if (view === "notes") renderNotesDocDropdown();
   if (view === "quiz") renderDocumentChips();
+  if (view === "profile") loadProfileView();
+  if (view === "account") loadAccountView();
   if (view === "settings") loadSettings();
+  if (view === "admin") loadAdminView();
 }
 
 /* ===================================================================== *
@@ -1260,6 +1314,717 @@ async function loadSettings() {
 }
 
 /* ===================================================================== *
+ * Theme — Light / Dark / System
+ * ---------------------------------------------------------------------
+ * The preference lives in three places and they are kept in step:
+ *   1. <html> gets a "theme-dark" class (all the dark CSS keys off it) and a
+ *      "data-theme" attribute, so the whole app — auth screens, dashboard,
+ *      admin, dialogs and tables — switches together.
+ *   2. localStorage keeps a copy so the very first paint (the inline script
+ *      in index.html) can avoid a flash of the wrong theme.
+ *   3. The account stores it in the database, so it follows the user to any
+ *      device they sign in from. That copy wins once the profile loads.
+ * ===================================================================== */
+const THEME_KEY = "sm-theme";
+const THEME_MODES = ["light", "dark", "system"];
+
+/* Live media query used by "system" mode. */
+const darkMedia = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+/* Should dark currently be shown for this preference? */
+function prefersDark(pref) {
+  if (pref === "dark") return true;
+  if (pref === "light") return false;
+  return !!(darkMedia && darkMedia.matches); // "system"
+}
+
+/* Paint a preference onto <html>. No storage or network side-effects. */
+function paintTheme(pref) {
+  const mode = THEME_MODES.indexOf(pref) === -1 ? "light" : pref;
+  state.theme = mode;
+  document.documentElement.setAttribute("data-theme", mode);
+  document.documentElement.classList.toggle("theme-dark", prefersDark(mode));
+  syncThemeChoices();
+}
+
+/* Change the theme, remember it locally and (when signed in) save it to the
+ * account so it is restored on the next sign-in, on any device. */
+function setTheme(pref, { persist = true } = {}) {
+  paintTheme(pref);
+  try {
+    localStorage.setItem(THEME_KEY, state.theme);
+  } catch (err) {
+    /* private mode — ignore */
+  }
+  if (persist) syncThemeAccount(state.theme);
+}
+
+/* Best-effort save of the preference with the signed-in account. The local
+ * copy is already applied, so a failure here is harmless. */
+async function syncThemeAccount(pref) {
+  if (!currentUser) return;
+  try {
+    await api("/api/profile/me/theme", { method: "PATCH", body: { theme: pref } });
+  } catch (err) {
+    /* Offline or an expired session — the local preference still stands. */
+  }
+}
+
+/* The top-bar button flips between light and dark. */
+function toggleTheme() {
+  setTheme(prefersDark(state.theme) ? "light" : "dark");
+}
+
+/* Apply the device preference immediately, then keep "system" mode live. */
+function restoreTheme() {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(THEME_KEY);
+  } catch (err) {
+    /* private mode — ignore */
+  }
+  paintTheme(THEME_MODES.indexOf(saved) === -1 ? "light" : saved);
+
+  if (darkMedia) {
+    const onChange = () => {
+      if (state.theme === "system") paintTheme("system");
+    };
+    if (darkMedia.addEventListener) darkMedia.addEventListener("change", onChange);
+    else if (darkMedia.addListener) darkMedia.addListener(onChange); // older Safari
+  }
+}
+
+/* ===================================================================== *
+ * Profile & account settings (every signed-in user, not just admins)
+ * ---------------------------------------------------------------------
+ * Every request talks to /api/profile/* and acts on the caller's own
+ * account, so there is no id in any URL to tamper with. Responses never
+ * contain a password hash or a session token.
+ * ===================================================================== */
+function jsonApi(path, method, body) {
+  return api(path, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/* Show a profile picture, or fall back to the user's initials. */
+function applyAvatarNode(node, profile) {
+  if (!node) return;
+  if (profile && profile.avatar_url) {
+    node.classList.add("has-image");
+    node.innerHTML = '<img src="' + escapeHtml(profile.avatar_url) + '" alt="" />';
+  } else {
+    node.classList.remove("has-image");
+    node.textContent = initials(profile && profile.full_name) || "SM";
+  }
+}
+
+/* Render a small "fact" grid (label + value) reusing the admin card style. */
+function renderFacts(container, rows) {
+  if (!container) return;
+  container.innerHTML = rows
+    .map(
+      ([label, value]) =>
+        '<div class="profile-fact"><span class="muted">' +
+        escapeHtml(label) +
+        "</span><span>" +
+        escapeHtml(value) +
+        "</span></div>"
+    )
+    .join("");
+}
+
+/* Highlight the active option in the appearance chooser. */
+function syncThemeChoices() {
+  const wrap = el("theme-choices");
+  if (!wrap) return;
+  wrap.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+    const active = btn.dataset.themeChoice === state.theme;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+function showFormError(box, message) {
+  if (box) {
+    box.textContent = message;
+    box.hidden = false;
+  } else {
+    toast(message, "error");
+  }
+}
+
+/* Load the account profile into the top-bar chip/menu and apply the theme the
+ * user saved, so the preference follows them onto any device. */
+async function refreshProfileIntoUi() {
+  let profile = null;
+  try {
+    profile = await api("/api/profile/me");
+  } catch (err) {
+    return null;
+  }
+  state.profile = profile;
+  if (profile.theme_preference) {
+    try {
+      localStorage.setItem(THEME_KEY, profile.theme_preference);
+    } catch (err) {
+      /* private mode — ignore */
+    }
+    paintTheme(profile.theme_preference);
+  }
+  applyAvatarNode(el("user-avatar"), profile);
+  applyAvatarNode(el("user-menu-avatar"), profile);
+  const menuName = el("user-menu-name");
+  if (menuName) menuName.textContent = profile.full_name || "Student";
+  const menuEmail = el("user-menu-email");
+  if (menuEmail) menuEmail.textContent = profile.email || "";
+  return profile;
+}
+
+async function loadProfileView() {
+  let profile = state.profile;
+  if (!profile) {
+    try {
+      profile = await api("/api/profile/me");
+      state.profile = profile;
+    } catch (err) {
+      toast(err.message, "error");
+      return;
+    }
+  }
+  renderProfile(profile);
+}
+
+function renderProfile(profile) {
+  applyAvatarNode(el("profile-avatar"), profile);
+  const nameEl = el("profile-name");
+  if (nameEl) nameEl.textContent = profile.full_name || "—";
+  const emailEl = el("profile-email");
+  if (emailEl) emailEl.textContent = profile.email || "";
+
+  const isAdmin = profile.role === "admin";
+  const roleEl = el("profile-role");
+  if (roleEl) {
+    roleEl.textContent = isAdmin ? "Administrator" : "Student";
+    roleEl.classList.toggle("admin", isAdmin);
+  }
+  const statusEl = el("profile-status");
+  if (statusEl) {
+    statusEl.innerHTML = profile.is_active
+      ? '<span class="badge indexed">Active</span>'
+      : '<span class="badge failed">Disabled</span>';
+  }
+
+  const nameInput = el("profile-fullname");
+  if (nameInput) nameInput.value = profile.full_name || "";
+  const emailInput = el("profile-email-readonly");
+  if (emailInput) emailInput.value = profile.email || "";
+
+  renderFacts(el("profile-facts"), [
+    ["Role", isAdmin ? "Administrator" : "Student"],
+    ["Account status", profile.is_active ? "Active" : "Disabled"],
+    ["Member since", formatDate(profile.created_at) || "—"],
+    ["Last sign-in", formatDate(profile.last_login_at) || "First session"],
+    ["Profile updated", formatDate(profile.updated_at) || "—"],
+  ]);
+}
+
+async function loadAccountView() {
+  let profile = state.profile;
+  if (!profile) {
+    try {
+      profile = await api("/api/profile/me");
+      state.profile = profile;
+    } catch (err) {
+      toast(err.message, "error");
+      return;
+    }
+  }
+  const isAdmin = profile.role === "admin";
+  renderFacts(el("account-facts"), [
+    ["Name", profile.full_name || "—"],
+    ["Email", profile.email || "—"],
+    ["Role", isAdmin ? "Administrator" : "Student"],
+    ["Status", profile.is_active ? "Active" : "Disabled"],
+    ["Member since", formatDate(profile.created_at) || "—"],
+    ["Last sign-in", formatDate(profile.last_login_at) || "First session"],
+  ]);
+  syncThemeChoices();
+}
+
+async function saveProfileName(event) {
+  event.preventDefault();
+  const input = el("profile-fullname");
+  const value = (input.value || "").trim();
+  if (value.length < 2) {
+    toast("Please enter your full name.", "error");
+    input.focus();
+    return;
+  }
+  const button = el("profile-save-btn");
+  const label = button.textContent;
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner"></span> Saving…';
+  try {
+    const profile = await jsonApi("/api/profile/me", "PATCH", { full_name: value });
+    state.profile = profile;
+    currentUser = Object.assign({}, currentUser, { full_name: profile.full_name });
+    applyAvatarNode(el("user-avatar"), profile);
+    applyAvatarNode(el("user-menu-avatar"), profile);
+    const nameNode = el("user-name");
+    if (nameNode) nameNode.textContent = String(profile.full_name).split(/\s+/)[0] || "Student";
+    const menuName = el("user-menu-name");
+    if (menuName) menuName.textContent = profile.full_name || "Student";
+    renderProfile(profile);
+    toast("Profile updated.", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function uploadAvatar(event) {
+  const input = event.target;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file);
+  const button = el("avatar-upload-btn");
+  const label = button ? button.textContent : "";
+  if (button) {
+    button.disabled = true;
+    button.innerHTML = '<span class="spinner"></span> Uploading…';
+  }
+  try {
+    const profile = await api("/api/profile/me/avatar", { method: "POST", body: form });
+    state.profile = profile;
+    applyAvatarNode(el("user-avatar"), profile);
+    applyAvatarNode(el("user-menu-avatar"), profile);
+    renderProfile(profile);
+    toast("Profile picture updated.", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = label;
+    }
+    input.value = "";
+  }
+}
+
+async function removeAvatar() {
+  if (!state.profile || !state.profile.avatar_url) {
+    toast("There is no profile picture to remove.", "info");
+    return;
+  }
+  try {
+    const profile = await api("/api/profile/me/avatar", { method: "DELETE" });
+    state.profile = profile;
+    applyAvatarNode(el("user-avatar"), profile);
+    applyAvatarNode(el("user-menu-avatar"), profile);
+    renderProfile(profile);
+    toast("Profile picture removed.", "success");
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+async function changePassword(event) {
+  event.preventDefault();
+  const current = el("password-current").value;
+  const next = el("password-new").value;
+  const confirm = el("password-confirm").value;
+  const errorBox = el("password-error");
+  if (errorBox) {
+    errorBox.hidden = true;
+    errorBox.textContent = "";
+  }
+  if (!current) return showFormError(errorBox, "Please enter your current password.");
+  if (next.length < 8) return showFormError(errorBox, "Your new password must be at least 8 characters.");
+  if (next !== confirm) return showFormError(errorBox, "The two passwords do not match.");
+
+  const button = el("password-save-btn");
+  const label = button.textContent;
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner"></span> Updating…';
+  try {
+    await jsonApi("/api/profile/me/password", "POST", {
+      current_password: current,
+      new_password: next,
+      confirm_password: confirm,
+    });
+    el("password-form").reset();
+    toast("Password updated.", "success");
+  } catch (err) {
+    showFormError(errorBox, err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+/* "Theme Settings" in the profile menu opens the appearance chooser. */
+function openThemeSettings() {
+  switchView("account");
+  const card = el("account-appearance-card");
+  if (card && card.scrollIntoView) card.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* The top-bar avatar opens a small menu. */
+function wireUserMenu() {
+  const chip = el("user-chip");
+  const menu = el("user-menu");
+  if (!chip || !menu) return;
+  const close = () => {
+    menu.hidden = true;
+    chip.setAttribute("aria-expanded", "false");
+  };
+  chip.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const open = menu.hidden;
+    menu.hidden = !open;
+    chip.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !event.target.closest("#user-menu-wrap")) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
+  });
+  menu.addEventListener("click", (event) => {
+    const viewBtn = event.target.closest("[data-view]");
+    if (viewBtn) {
+      close();
+      switchView(viewBtn.dataset.view);
+      return;
+    }
+    if (event.target.closest("[data-menu-theme]")) {
+      close();
+      openThemeSettings();
+      return;
+    }
+    if (event.target.closest("[data-menu-logout]")) {
+      close();
+      signOut();
+    }
+  });
+}
+
+/* ===================================================================== *
+ * Admin dashboard (administrators only)
+ * ---------------------------------------------------------------------
+ * The backend rejects every request here for non-admins with 403, so this
+ * code is purely presentation. The nav entry is hidden for ordinary users
+ * but never relied on for security.
+ * ===================================================================== */
+const ADMIN_EVENTS = {
+  login_success: ["Signed in", "ok"],
+  login_failed: ["Failed sign-in", "danger"],
+  logout: ["Signed out", "muted"],
+  document_upload: ["Uploaded a document", "info"],
+  document_delete: ["Deleted a document", "warn"],
+  question_asked: ["Asked the AI assistant", "info"],
+  admin_action: ["Admin action", "accent"],
+};
+
+function eventMeta(type) {
+  return ADMIN_EVENTS[type] || [String(type || "Event").replace(/_/g, " "), "muted"];
+}
+
+/* Short "3h ago" style label for recent timestamps. */
+function timeAgo(iso) {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (isNaN(date)) return "";
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return minutes + "m ago";
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return hours + "h ago";
+  const days = Math.round(hours / 24);
+  if (days < 30) return days + "d ago";
+  return date.toLocaleDateString();
+}
+
+function loadAdminView() {
+  loadAdminOverview();
+  loadAdminUsers();
+}
+
+/* ---------- Analytics cards + recent lists ---------- */
+async function loadAdminOverview() {
+  try {
+    const data = await api("/api/admin/overview");
+    el("adm-total-users").textContent = data.total_users;
+    el("adm-users-hint").textContent = data.disabled_users
+      ? data.active_users + " active · " + data.disabled_users + " disabled"
+      : "Registered accounts";
+    el("adm-active-sessions").textContent = data.active_sessions;
+    el("adm-new-users").textContent = data.new_registrations_7d;
+    el("adm-documents").textContent = data.total_documents;
+    el("adm-questions").textContent = data.total_questions;
+    el("adm-disabled").textContent = data.disabled_users;
+    el("adm-admins").textContent = data.total_admins;
+    el("adm-active-users").textContent = data.active_users;
+
+    renderActivityFeed(el("admin-activity"), data.recent_activity, "No activity recorded yet.");
+    renderRecentUsers(data.recent_users);
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+function renderActivityFeed(container, events, emptyText) {
+  if (!container) return;
+  if (!events || !events.length) {
+    container.innerHTML = '<div class="empty">' + escapeHtml(emptyText || "No activity.") + "</div>";
+    return;
+  }
+  container.innerHTML = '<div class="activity-feed">' + events.map(activityItem).join("") + "</div>";
+}
+
+/* One row in an activity feed. Never shows document contents or secrets. */
+function activityItem(event) {
+  const meta = eventMeta(event.event_type);
+  const who = event.email ? escapeHtml(event.email) : "Unknown user";
+  const when = escapeHtml(formatDate(event.created_at) || "");
+  const detail = event.detail
+    ? ' <span class="activity-detail">' + escapeHtml(event.detail) + "</span>"
+    : "";
+  return (
+    '<div class="activity-item">' +
+    '<span class="activity-dot ' + meta[1] + '"></span>' +
+    '<div class="activity-main">' +
+    '<div class="activity-line"><strong>' + escapeHtml(meta[0]) + "</strong>" + detail + "</div>" +
+    '<div class="activity-meta">' + who + " · " + when + "</div>" +
+    "</div>" +
+    '<span class="activity-time" title="' + when + '">' + escapeHtml(timeAgo(event.created_at)) + "</span>" +
+    "</div>"
+  );
+}
+
+function renderRecentUsers(users) {
+  const container = el("admin-recent-users");
+  if (!container) return;
+  if (!users || !users.length) {
+    container.innerHTML = '<div class="empty">No accounts yet.</div>';
+    return;
+  }
+  container.innerHTML =
+    '<div class="admin-mini-list">' +
+    users
+      .map((user) =>
+        [
+          '<button type="button" class="admin-mini" data-user-id="' + escapeHtml(user.id) + '">',
+          '<span class="avatar-mini">' + escapeHtml(initials(user.full_name)) + "</span>",
+          '<span class="admin-mini-body"><strong>' + escapeHtml(user.full_name) + "</strong>",
+          "<small>" + escapeHtml(user.email) + "</small></span>",
+          '<span class="muted">' + escapeHtml(timeAgo(user.created_at)) + "</span>",
+          "</button>",
+        ].join("")
+      )
+      .join("") +
+    "</div>";
+}
+
+/* ---------- Searchable, paginated user table ---------- */
+async function loadAdminUsers() {
+  const container = el("admin-users");
+  container.innerHTML = '<div class="empty"><span class="spinner"></span> Loading accounts…</div>';
+  const params = new URLSearchParams({
+    q: state.admin.query,
+    status: state.admin.status,
+    page: String(state.admin.page),
+    page_size: String(state.admin.pageSize),
+  });
+  try {
+    const data = await api("/api/admin/users?" + params.toString());
+    state.admin.total = data.total;
+    state.admin.users = data.items;
+    renderAdminUsers();
+    renderAdminPager();
+  } catch (err) {
+    container.innerHTML = '<div class="empty">' + escapeHtml(err.message) + "</div>";
+  }
+}
+
+function renderAdminUsers() {
+  const container = el("admin-users");
+  const totalEl = el("admin-users-total");
+  if (totalEl) {
+    totalEl.textContent = state.admin.total
+      ? state.admin.total + " account" + (state.admin.total === 1 ? "" : "s")
+      : "";
+  }
+  if (!state.admin.users.length) {
+    container.innerHTML = '<div class="empty">No accounts match your search.</div>';
+    return;
+  }
+  container.innerHTML =
+    '<div class="table-wrap"><table><thead><tr>' +
+    "<th>User</th><th>Status</th><th>Sessions</th><th>Registered</th><th>Last login</th><th></th>" +
+    "</tr></thead><tbody>" +
+    state.admin.users.map(adminUserRow).join("") +
+    "</tbody></table></div>";
+}
+
+function adminUserRow(user) {
+  const status = user.is_active
+    ? '<span class="badge indexed">active</span>'
+    : '<span class="badge failed">disabled</span>';
+  const role = user.role === "admin" ? ' <span class="badge type">admin</span>' : "";
+  const sessions = user.active_sessions
+    ? '<span class="badge processing">' + user.active_sessions + " live</span>"
+    : '<span class="muted">—</span>';
+  return (
+    "<tr>" +
+    '<td><button type="button" class="admin-user-cell" data-user-id="' + escapeHtml(user.id) + '">' +
+    '<span class="avatar-mini">' + escapeHtml(initials(user.full_name)) + "</span>" +
+    '<span class="admin-user-text"><strong>' + escapeHtml(user.full_name) + role + "</strong>" +
+    "<small>" + escapeHtml(user.email) + "</small></span>" +
+    "</button></td>" +
+    "<td>" + status + "</td>" +
+    "<td>" + sessions + "</td>" +
+    "<td>" + escapeHtml(formatDate(user.created_at) || "—") + "</td>" +
+    "<td>" + escapeHtml(formatDate(user.last_login_at) || "Never") + "</td>" +
+    '<td><div class="btn-row">' +
+    '<button class="btn small" data-admin-action="view" data-user-id="' + escapeHtml(user.id) + '">View</button>' +
+    "</div></td>" +
+    "</tr>"
+  );
+}
+
+function renderAdminPager() {
+  const pager = el("admin-pager");
+  if (!pager) return;
+  const pages = Math.max(1, Math.ceil(state.admin.total / state.admin.pageSize));
+  if (state.admin.total <= state.admin.pageSize) {
+    pager.innerHTML = "";
+    return;
+  }
+  pager.innerHTML =
+    '<button class="btn small" data-admin-page="prev"' + (state.admin.page <= 1 ? " disabled" : "") + ">Previous</button>" +
+    '<span class="muted">Page ' + state.admin.page + " of " + pages + "</span>" +
+    '<button class="btn small" data-admin-page="next"' + (state.admin.page >= pages ? " disabled" : "") + ">Next</button>";
+}
+
+function applyAdminFilters() {
+  state.admin.query = el("admin-search").value.trim();
+  state.admin.status = el("admin-status").value;
+  state.admin.page = 1;
+  loadAdminUsers();
+}
+
+function changeAdminPage(direction) {
+  const pages = Math.max(1, Math.ceil(state.admin.total / state.admin.pageSize));
+  if (direction === "prev") state.admin.page = Math.max(1, state.admin.page - 1);
+  if (direction === "next") state.admin.page = Math.min(pages, state.admin.page + 1);
+  loadAdminUsers();
+}
+
+/* ---------- User profile drawer ---------- */
+async function openUserDetail(userId) {
+  state.admin.detailId = userId;
+  const drawer = el("admin-drawer");
+  const backdrop = el("admin-drawer-backdrop");
+  drawer.classList.add("open");
+  drawer.setAttribute("aria-hidden", "false");
+  backdrop.classList.add("show");
+  el("admin-detail-body").innerHTML = '<div class="empty"><span class="spinner"></span> Loading profile…</div>';
+  try {
+    const user = await api("/api/admin/users/" + encodeURIComponent(userId));
+    renderUserDetail(user);
+  } catch (err) {
+    el("admin-detail-body").innerHTML = '<div class="empty">' + escapeHtml(err.message) + "</div>";
+  }
+}
+
+function renderUserDetail(user) {
+  el("admin-detail-avatar").textContent = initials(user.full_name);
+  el("admin-detail-name").textContent = user.full_name;
+  el("admin-detail-email").textContent = user.email;
+
+  const isSelf = currentUser && currentUser.id === user.id;
+  const toggle = user.is_active
+    ? '<button class="btn small danger" data-admin-action="disable" data-user-id="' + escapeHtml(user.id) + '"' +
+      (isSelf ? " disabled title=\"You cannot disable your own account\"" : "") +
+      ">Disable account</button>"
+    : '<button class="btn small primary" data-admin-action="reactivate" data-user-id="' + escapeHtml(user.id) + '">Reactivate account</button>';
+  const revoke =
+    '<button class="btn small" data-admin-action="revoke" data-user-id="' + escapeHtml(user.id) + '"' +
+    (user.active_sessions ? "" : " disabled") +
+    ">Revoke sessions</button>";
+
+  const facts =
+    '<div class="admin-facts">' +
+    adminFact("Status", user.is_active ? '<span class="badge indexed">active</span>' : '<span class="badge failed">disabled</span>') +
+    adminFact("Role", user.role === "admin" ? '<span class="badge type">administrator</span>' : "Standard user") +
+    adminFact("Registered", escapeHtml(formatDate(user.created_at) || "—")) +
+    adminFact("Last login", escapeHtml(formatDate(user.last_login_at) || "Never")) +
+    adminFact("Active sessions", user.active_sessions ? '<span class="badge processing">' + user.active_sessions + " live</span>" : "None") +
+    "</div>";
+
+  const history =
+    '<div class="admin-section"><h4>Activity history</h4>' +
+    (user.recent_activity && user.recent_activity.length
+      ? '<div class="activity-feed">' + user.recent_activity.map(activityItem).join("") + "</div>"
+      : '<div class="empty">No recorded activity for this account.</div>') +
+    "</div>";
+
+  el("admin-detail-body").innerHTML =
+    '<div class="admin-drawer-actions">' + toggle + revoke + "</div>" + facts + history;
+}
+
+function adminFact(label, value) {
+  return '<div class="admin-fact"><span class="muted">' + escapeHtml(label) + "</span><span>" + value + "</span></div>";
+}
+
+function closeUserDetail() {
+  state.admin.detailId = null;
+  const drawer = el("admin-drawer");
+  const backdrop = el("admin-drawer-backdrop");
+  if (drawer) {
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+  }
+  if (backdrop) backdrop.classList.remove("show");
+}
+
+/* ---------- Administrative actions ---------- */
+const ADMIN_ACTIONS = {
+  disable: { path: "disable", confirm: "Disable this account? The user is signed out and blocked from signing in." },
+  reactivate: { path: "reactivate" },
+  revoke: { path: "revoke-sessions", confirm: "Sign this account out of every device?" },
+};
+
+async function runAdminAction(action, userId) {
+  const config = ADMIN_ACTIONS[action];
+  if (!config) return;
+  if (config.confirm && !confirm(config.confirm)) return;
+  try {
+    const result = await api(
+      "/api/admin/users/" + encodeURIComponent(userId) + "/" + config.path,
+      { method: "POST" }
+    );
+    toast(result.message || "Done", "success");
+    await loadAdminOverview();
+    await loadAdminUsers();
+    // Keep the open profile in sync with the change we just made.
+    if (state.admin.detailId === userId) {
+      const detail = await api("/api/admin/users/" + encodeURIComponent(userId));
+      renderUserDetail(detail);
+    }
+  } catch (err) {
+    toast(err.message, "error");
+  }
+}
+
+/* ===================================================================== *
  * Refresh button — reload data for whichever view is open.
  * ===================================================================== */
 function refreshCurrentView() {
@@ -1435,22 +2200,344 @@ function wireEvents() {
   el("timer-reset-btn").addEventListener("click", resetTimer);
   el("exam-quiz-btn").addEventListener("click", examPractice);
   el("exam-explain-btn").addEventListener("click", explainTopicExam);
-}
 
-async function init() {
-  // Restore the sidebar's collapsed state from the previous visit.
-  try {
-    if (localStorage.getItem("sm-sidebar-collapsed") === "1") {
-      document.body.classList.add("sidebar-collapsed");
-    }
-  } catch (err) {
-    /* private mode — ignore */
+  // --- Admin dashboard + theme ---
+  const themeBtn = el("theme-btn");
+  if (themeBtn) themeBtn.addEventListener("click", toggleTheme);
+
+  // --- Profile menu + profile / account settings pages ---
+  wireUserMenu();
+  const profileForm = el("profile-form");
+  if (profileForm) profileForm.addEventListener("submit", saveProfileName);
+  const profileReset = el("profile-reset-btn");
+  if (profileReset) {
+    profileReset.addEventListener("click", () => {
+      if (state.profile) el("profile-fullname").value = state.profile.full_name || "";
+    });
+  }
+  const avatarUploadBtn = el("avatar-upload-btn");
+  const avatarInput = el("avatar-input");
+  if (avatarUploadBtn && avatarInput) {
+    avatarUploadBtn.addEventListener("click", () => avatarInput.click());
+    avatarInput.addEventListener("change", uploadAvatar);
+  }
+  const avatarRemoveBtn = el("avatar-remove-btn");
+  if (avatarRemoveBtn) avatarRemoveBtn.addEventListener("click", removeAvatar);
+
+  const themeChoices = el("theme-choices");
+  if (themeChoices) {
+    themeChoices.addEventListener("click", (event) => {
+      const choice = event.target.closest("[data-theme-choice]");
+      if (choice) setTheme(choice.dataset.themeChoice);
+    });
   }
 
-  wireEvents();
-  updateTimerDisplay();
+  const passwordForm = el("password-form");
+  if (passwordForm) passwordForm.addEventListener("submit", changePassword);
+  const accountSignout = el("account-signout-btn");
+  if (accountSignout) accountSignout.addEventListener("click", signOut);
+
+  const adminReload = el("admin-reload-btn");
+  if (adminReload) {
+    adminReload.addEventListener("click", () => {
+      loadAdminView();
+      toast("Refreshed", "success");
+    });
+  }
+
+  const adminSearchBtn = el("admin-search-btn");
+  if (adminSearchBtn) adminSearchBtn.addEventListener("click", applyAdminFilters);
+  const adminStatus = el("admin-status");
+  if (adminStatus) adminStatus.addEventListener("change", applyAdminFilters);
+  const adminSearch = el("admin-search");
+  if (adminSearch) {
+    adminSearch.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        applyAdminFilters();
+      }
+    });
+  }
+
+  // One handler covers the account rows, the "View" button and the drawer actions.
+  const handleAdminClick = (event) => {
+    const cell = event.target.closest(".admin-user-cell");
+    if (cell) return openUserDetail(cell.dataset.userId);
+    const actionBtn = event.target.closest("[data-admin-action]");
+    if (actionBtn) {
+      if (actionBtn.dataset.adminAction === "view") openUserDetail(actionBtn.dataset.userId);
+      else runAdminAction(actionBtn.dataset.adminAction, actionBtn.dataset.userId);
+    }
+  };
+  const adminUsers = el("admin-users");
+  if (adminUsers) adminUsers.addEventListener("click", handleAdminClick);
+  const drawerBody = el("admin-detail-body");
+  if (drawerBody) drawerBody.addEventListener("click", handleAdminClick);
+
+  const recentUsers = el("admin-recent-users");
+  if (recentUsers) {
+    recentUsers.addEventListener("click", (event) => {
+      const item = event.target.closest("[data-user-id]");
+      if (item) openUserDetail(item.dataset.userId);
+    });
+  }
+
+  const pager = el("admin-pager");
+  if (pager) {
+    pager.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-admin-page]");
+      if (button && !button.disabled) changeAdminPage(button.dataset.adminPage);
+    });
+  }
+
+  const drawerClose = el("admin-drawer-close");
+  if (drawerClose) drawerClose.addEventListener("click", closeUserDetail);
+  const drawerBackdrop = el("admin-drawer-backdrop");
+  if (drawerBackdrop) drawerBackdrop.addEventListener("click", closeUserDetail);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && state.admin.detailId) closeUserDetail();
+  });
+}
+
+/* ===================================================================== *
+ * Authentication (sign in / sign up / session handling)
+ * ===================================================================== */
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+function setAuthError(id, message) {
+  const node = el(id);
+  if (!node) return;
+  node.textContent = message || "";
+  node.hidden = !message;
+}
+
+function markInvalid(id, invalid) {
+  const node = el(id);
+  if (node) node.classList.toggle("invalid", !!invalid);
+}
+
+/* Swap between the sign-in and sign-up forms. */
+function showAuthForm(which) {
+  const signin = el("signin-form");
+  const signup = el("signup-form");
+  if (!signin || !signup) return;
+  const wantSignup = which === "signup";
+  signin.hidden = wantSignup;
+  signup.hidden = !wantSignup;
+  setAuthError("signin-error", "");
+  setAuthError("signup-error", "");
+  const focusField = wantSignup ? el("signup-name") : el("signin-email");
+  if (focusField) focusField.focus();
+}
+
+let currentUser = null;
+
+function showAuthScreen() {
+  currentUser = null;
+  const signin = el("signin-form");
+  const signup = el("signup-form");
+  if (signin) signin.reset();
+  if (signup) signup.reset();
+  closeUserDetail();
+  const adminNav = el("admin-nav");
+  if (adminNav) adminNav.classList.add("hidden");
+  document.body.classList.remove("auth-loading");
+  document.body.classList.add("auth-open");
+  showAuthForm("signin");
+}
+
+function initials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "SM";
+  const first = parts[0].charAt(0);
+  const last = parts.length > 1 ? parts[parts.length - 1].charAt(0) : "";
+  return (first + last).toUpperCase() || "SM";
+}
+
+function showApp(user) {
+  currentUser = user || {};
+  applyAvatarNode(el("user-avatar"), currentUser);
+  applyAvatarNode(el("user-menu-avatar"), currentUser);
+  const name = el("user-name");
+  if (name) {
+    name.textContent = String(currentUser.full_name || "Student").trim().split(/\s+/)[0] || "Student";
+  }
+  const menuName = el("user-menu-name");
+  if (menuName) menuName.textContent = currentUser.full_name || "Student";
+  const menuEmail = el("user-menu-email");
+  if (menuEmail) menuEmail.textContent = currentUser.email || "";
+  const chip = el("user-chip");
+  if (chip) chip.title = currentUser.email || "";
+  // The Admin entry is shown only to administrators. This is a convenience —
+  // the server still authorises every admin request.
+  const adminNav = el("admin-nav");
+  if (adminNav) adminNav.classList.toggle("hidden", currentUser.role !== "admin");
+  document.body.classList.remove("auth-loading");
+  document.body.classList.remove("auth-open");
+}
+
+function resetAppState() {
+  if (state.pollTimer) {
+    clearInterval(state.pollTimer);
+    state.pollTimer = null;
+  }
+  state.documents = [];
+  state.notesSelection = new Set();
+  state.quizSelection = new Set();
+  state.chatSessionId = null;
+  state.agentSessionId = null;
+  state.quiz = null;
+  state.profile = null;
+  state.admin = { page: 1, pageSize: 20, total: 0, query: "", status: "all", users: [], detailId: null };
+}
+
+/* Called from api() whenever the backend answers 401. */
+function handleUnauthorized() {
+  if (document.body.classList.contains("auth-open")) return;
+  resetAppState();
+  showAuthScreen();
+  toast("Your session expired. Please sign in again.", "error");
+}
+
+async function handleSignIn(event) {
+  event.preventDefault();
+  const email = el("signin-email").value.trim();
+  const password = el("signin-password").value;
+  const remember = el("signin-remember").checked;
+
+  markInvalid("signin-email", false);
+  markInvalid("signin-password", false);
+  setAuthError("signin-error", "");
+
+  if (!EMAIL_RE.test(email)) {
+    markInvalid("signin-email", true);
+    setAuthError("signin-error", "Please enter a valid email address.");
+    return;
+  }
+  if (!password) {
+    markInvalid("signin-password", true);
+    setAuthError("signin-error", "Please enter your password.");
+    return;
+  }
+
+  const button = el("signin-submit");
+  const label = button.textContent;
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner"></span> Signing in…';
+  try {
+    const data = await request("/api/auth/login", { method: "POST", body: { email, password, remember } });
+    showApp(data.user);
+    await startApp();
+  } catch (err) {
+    setAuthError("signin-error", err.message);
+    markInvalid("signin-password", true);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function handleSignUp(event) {
+  event.preventDefault();
+  const fullName = el("signup-name").value.trim();
+  const email = el("signup-email").value.trim();
+  const password = el("signup-password").value;
+  const confirm = el("signup-confirm").value;
+
+  ["signup-name", "signup-email", "signup-password", "signup-confirm"].forEach((id) =>
+    markInvalid(id, false)
+  );
+  setAuthError("signup-error", "");
+
+  if (fullName.length < 2) {
+    markInvalid("signup-name", true);
+    setAuthError("signup-error", "Please enter your full name.");
+    return;
+  }
+  if (!EMAIL_RE.test(email)) {
+    markInvalid("signup-email", true);
+    setAuthError("signup-error", "Please enter a valid email address.");
+    return;
+  }
+  if (password.length < 8) {
+    markInvalid("signup-password", true);
+    setAuthError("signup-error", "Your password must be at least 8 characters.");
+    return;
+  }
+  if (password !== confirm) {
+    markInvalid("signup-confirm", true);
+    setAuthError("signup-error", "The two passwords do not match.");
+    return;
+  }
+
+  const button = el("signup-submit");
+  const label = button.textContent;
+  button.disabled = true;
+  button.innerHTML = '<span class="spinner"></span> Creating account…';
+  try {
+    const data = await request("/api/auth/register", {
+      method: "POST",
+      body: { full_name: fullName, email, password },
+    });
+    showApp(data.user);
+    await startApp();
+  } catch (err) {
+    setAuthError("signup-error", err.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = label;
+  }
+}
+
+async function signOut() {
+  try {
+    await request("/api/auth/logout", { method: "POST" });
+  } catch (err) {
+    /* Sign out locally even if the request fails. */
+  }
+  resetAppState();
+  showAuthScreen();
+  toast("You have been signed out.", "success");
+}
+
+function wireAuthEvents() {
+  const signin = el("signin-form");
+  const signup = el("signup-form");
+  if (signin) signin.addEventListener("submit", handleSignIn);
+  if (signup) signup.addEventListener("submit", handleSignUp);
+
+  // Show / hide password buttons.
+  document.querySelectorAll(".pw-toggle").forEach((button) => {
+    button.addEventListener("click", () => {
+      const input = el(button.dataset.target);
+      if (!input) return;
+      const reveal = input.type === "password";
+      input.type = reveal ? "text" : "password";
+      button.classList.toggle("active", reveal);
+      button.setAttribute("aria-label", reveal ? "Hide password" : "Show password");
+    });
+  });
+
+  const goSignup = el("go-signup");
+  if (goSignup) goSignup.addEventListener("click", () => showAuthForm("signup"));
+  const goSignin = el("go-signin");
+  if (goSignin) goSignin.addEventListener("click", () => showAuthForm("signin"));
+
+  const logout = el("logout-btn");
+  if (logout) logout.addEventListener("click", signOut);
+}
+
+/* ===================================================================== *
+ * Start-up
+ * ===================================================================== */
+let wired = false;
+
+/* Load everything the dashboard needs once the visitor is signed in. */
+async function startApp() {
   startNewChat();
   loadAgentTools();
+  // Load the account profile (avatar + saved theme) right after sign-in.
+  refreshProfileIntoUi();
   await loadHealth();
   try {
     state.documents = await api("/api/documents");
@@ -1461,4 +2548,40 @@ async function init() {
   loadStats();
 }
 
-document.addEventListener("DOMContentLoaded", init);
+async function boot() {
+  // Restore the sidebar's collapsed state from the previous visit.
+  try {
+    if (localStorage.getItem("sm-sidebar-collapsed") === "1") {
+      document.body.classList.add("sidebar-collapsed");
+    }
+  } catch (err) {
+    /* private mode — ignore */
+  }
+
+  // Apply the saved theme (light by default, dark if the user chose it).
+  restoreTheme();
+
+  if (!wired) {
+    wireAuthEvents();
+    wireEvents();
+    updateTimerDisplay();
+    wired = true;
+  }
+
+  // The session cookie is sent automatically, so this tells us who is signed in.
+  let user = null;
+  try {
+    user = await request("/api/auth/me");
+  } catch (err) {
+    user = null;
+  }
+
+  if (user) {
+    showApp(user);
+    await startApp();
+  } else {
+    showAuthScreen();
+  }
+}
+
+document.addEventListener("DOMContentLoaded", boot);

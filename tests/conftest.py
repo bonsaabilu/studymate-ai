@@ -151,8 +151,10 @@ def make_document():
 def client(monkeypatch):
     """A FastAPI TestClient with background indexing disabled.
 
-    Tests that need an indexed document call ``process_document`` themselves so
-    they never have to wait for a background worker.
+    The client signs in a throwaway account so the now-protected API routes are
+    reachable; the session cookie is kept in the client's cookie jar. Tests that
+    need an indexed document call ``process_document`` themselves so they never
+    have to wait for a background worker.
     """
     from fastapi.testclient import TestClient
 
@@ -164,4 +166,119 @@ def client(monkeypatch):
     monkeypatch.setattr(ingestion, "submit_processing", lambda document_id: None)
 
     with TestClient(main.app) as test_client:
+        response = test_client.post(
+            "/api/auth/register",
+            json={
+                "full_name": "Test Student",
+                "email": f"student-{uuid.uuid4().hex}@example.com",
+                "password": "password123",
+            },
+        )
+        assert response.status_code == 201, response.text
         yield test_client
+
+
+@pytest.fixture
+def anon_client(monkeypatch):
+    """A TestClient that is *not* signed in (for auth-specific tests)."""
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+    import app.rag.ingestion as ingestion
+    import app.routers.documents as documents_router
+
+    monkeypatch.setattr(documents_router, "submit_processing", lambda document_id: None)
+    monkeypatch.setattr(ingestion, "submit_processing", lambda document_id: None)
+
+    with TestClient(main.app) as test_client:
+        yield test_client
+
+
+# --------------------------------------------------------------------------- #
+# Admin fixtures
+# --------------------------------------------------------------------------- #
+def _quiet_background(monkeypatch) -> None:
+    """Make uploads index synchronously-ish by disabling the worker submit."""
+    import app.rag.ingestion as ingestion
+    import app.routers.documents as documents_router
+
+    monkeypatch.setattr(documents_router, "submit_processing", lambda document_id: None)
+    monkeypatch.setattr(ingestion, "submit_processing", lambda document_id: None)
+
+
+@pytest.fixture
+def promote_user():
+    """Grant or remove the administrator role directly in the database.
+
+    Tests use this to create an admin without going through the CLI, which
+    keeps them fast while still exercising the *server-side* role check.
+    """
+    from app.database import SessionLocal, User
+    from app.services.auth import ROLE_ADMIN, ROLE_USER
+
+    def _promote(email: str, admin: bool = True) -> None:
+        db = SessionLocal()
+        try:
+            user = db.query(User).filter(User.email == email.strip().lower()).first()
+            assert user is not None, f"no account for {email}"
+            user.role = ROLE_ADMIN if admin else ROLE_USER
+            db.commit()
+        finally:
+            db.close()
+
+    return _promote
+
+
+@pytest.fixture
+def admin_client(monkeypatch, promote_user):
+    """A signed-in TestClient whose account has the administrator role."""
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+
+    _quiet_background(monkeypatch)
+
+    email = f"admin-{uuid.uuid4().hex}@example.com"
+    with TestClient(main.app) as test_client:
+        response = test_client.post(
+            "/api/auth/register",
+            json={"full_name": "Test Admin", "email": email, "password": "password123"},
+        )
+        assert response.status_code == 201, response.text
+        promote_user(email)
+        test_client.admin_email = email  # handy for tests
+        yield test_client
+
+
+@pytest.fixture
+def make_user(monkeypatch):
+    """Factory that registers an extra account with its own signed-in client.
+
+    Returns a dict with ``email``, ``password``, ``client`` and the created
+    ``user`` payload, so tests can drive that account independently.
+    """
+    from contextlib import ExitStack
+
+    from fastapi.testclient import TestClient
+
+    import app.main as main
+
+    _quiet_background(monkeypatch)
+
+    with ExitStack() as stack:
+        def _make(full_name: str = "Second Student", password: str = "password123") -> dict:
+            email = f"user-{uuid.uuid4().hex}@example.com"
+            test_client = stack.enter_context(TestClient(main.app))
+            response = test_client.post(
+                "/api/auth/register",
+                json={"full_name": full_name, "email": email, "password": password},
+            )
+            assert response.status_code == 201, response.text
+            return {
+                "email": email,
+                "password": password,
+                "client": test_client,
+                "user": response.json()["user"],
+            }
+
+        yield _make

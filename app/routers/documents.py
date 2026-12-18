@@ -7,9 +7,11 @@ from typing import List
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
-from app.database import Document, get_db
+from app.database import Document, User, get_db
 from app.rag.ingestion import purge_document, register_upload, submit_processing
 from app.schemas import DocumentOut, UploadResult
+from app.services import activity
+from app.services.auth import get_current_user
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -18,6 +20,7 @@ router = APIRouter(prefix="/api/documents", tags=["documents"])
 async def upload_documents(
     files: List[UploadFile] = File(...),
     db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
 ) -> UploadResult:
     """Upload one or more files.
 
@@ -34,6 +37,7 @@ async def upload_documents(
 
         if status == "created" and document is not None:
             created.append(DocumentOut.model_validate(document))
+            activity.log_event(db, activity.DOCUMENT_UPLOAD, user=user, detail=document.filename)
             submit_processing(document.id)  # extract -> chunk -> embed locally
         elif status == "duplicate":
             duplicates.append(upload.filename)
@@ -51,14 +55,21 @@ async def upload_documents(
 
 
 @router.get("", response_model=List[DocumentOut])
-def list_documents(db: Session = Depends(get_db)) -> List[DocumentOut]:
+def list_documents(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> List[DocumentOut]:
     """List every document, newest first."""
     documents = db.query(Document).order_by(Document.uploaded_at.desc()).all()
     return [DocumentOut.model_validate(doc) for doc in documents]
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
-def get_document(document_id: str, db: Session = Depends(get_db)) -> DocumentOut:
+def get_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DocumentOut:
     """Return one document's details."""
     document = db.get(Document, document_id)
     if document is None:
@@ -67,17 +78,27 @@ def get_document(document_id: str, db: Session = Depends(get_db)) -> DocumentOut
 
 
 @router.delete("/{document_id}")
-def delete_document(document_id: str, db: Session = Depends(get_db)) -> dict:
+def delete_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict:
     """Delete a document, its chunks and its vectors."""
     document = db.get(Document, document_id)
     if document is None:
         raise HTTPException(status_code=404, detail="Document not found.")
+    filename = document.filename
     purge_document(db, document)
+    activity.log_event(db, activity.DOCUMENT_DELETE, user=user, detail=filename)
     return {"deleted": True, "id": document_id}
 
 
 @router.post("/{document_id}/reprocess", response_model=DocumentOut)
-def reprocess_document(document_id: str, db: Session = Depends(get_db)) -> DocumentOut:
+def reprocess_document(
+    document_id: str,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> DocumentOut:
     """Re-run indexing for a document (useful after a failure)."""
     document = db.get(Document, document_id)
     if document is None:

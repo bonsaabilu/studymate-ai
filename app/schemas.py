@@ -6,10 +6,72 @@ automatic FastAPI documentation (``/docs``) is always accurate.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+# --------------------------------------------------------------------------- #
+# Authentication
+# --------------------------------------------------------------------------- #
+class RegisterRequest(BaseModel):
+    """Payload for creating a new account."""
+
+    full_name: str = Field(min_length=1, max_length=80)
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("full_name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        name = " ".join((value or "").split())
+        if len(name) < 2:
+            raise ValueError("Please enter your full name.")
+        return name
+
+    @field_validator("email")
+    @classmethod
+    def _check_email(cls, value: str) -> str:
+        email = (value or "").strip().lower()
+        if not _EMAIL_RE.match(email):
+            raise ValueError("Please enter a valid email address.")
+        return email
+
+
+class LoginRequest(BaseModel):
+    """Payload for signing in."""
+
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+    remember: bool = False
+
+
+class UserOut(BaseModel):
+    """The signed-in user, as returned to the browser (never the password).
+
+    ``role`` is included so the UI can show or hide the Admin entry point.
+    It is a display convenience only — the server still checks the role on
+    every admin request.
+    """
+
+    id: str
+    full_name: str
+    email: str
+    role: str = "user"
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class AuthResponse(BaseModel):
+    """Returned after a successful sign-in or registration."""
+
+    user: UserOut
 
 
 # --------------------------------------------------------------------------- #
@@ -233,3 +295,148 @@ class StatsOut(BaseModel):
     chat_messages: int
     study_artifacts: int
     recent_documents: List[DocumentOut] = Field(default_factory=list)
+
+
+# --------------------------------------------------------------------------- #
+# Admin dashboard
+# --------------------------------------------------------------------------- #
+class AdminUserOut(BaseModel):
+    """One account as shown in the admin user table.
+
+    Only non-sensitive fields: never the password hash and never a session
+    token. ``active_sessions`` is a count, not a list of tokens.
+    """
+
+    id: str
+    full_name: str
+    email: str
+    role: str = "user"
+    is_active: bool = True
+    created_at: Optional[datetime] = None
+    last_login_at: Optional[datetime] = None
+    active_sessions: int = 0
+
+    class Config:
+        from_attributes = True
+
+
+class AdminUserListOut(BaseModel):
+    """A page of users plus the total match count (for pagination)."""
+
+    items: List[AdminUserOut] = Field(default_factory=list)
+    total: int = 0
+    page: int = 1
+    page_size: int = 20
+
+
+class ActivityEventOut(BaseModel):
+    """A single entry in the activity log."""
+
+    id: int
+    event_type: str
+    detail: Optional[str] = None
+    email: Optional[str] = None
+    user_id: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class AdminOverviewOut(BaseModel):
+    """Database-backed counters and recent items for the dashboard."""
+
+    total_users: int = 0
+    total_admins: int = 0
+    active_users: int = 0
+    disabled_users: int = 0
+    active_sessions: int = 0
+    new_registrations_7d: int = 0
+    new_registrations_30d: int = 0
+    total_documents: int = 0
+    total_questions: int = 0
+    recent_activity: List[ActivityEventOut] = Field(default_factory=list)
+    recent_users: List[AdminUserOut] = Field(default_factory=list)
+
+
+class AdminUserDetailOut(AdminUserOut):
+    """A single account plus its recent activity history."""
+
+    recent_activity: List[ActivityEventOut] = Field(default_factory=list)
+
+
+class AdminActionOut(BaseModel):
+    """Result of an administrative action (disable, reactivate, revoke ...)."""
+
+    ok: bool = True
+    message: str = ""
+    user: Optional[AdminUserOut] = None
+
+
+# --------------------------------------------------------------------------- #
+# Profile & account settings
+# --------------------------------------------------------------------------- #
+class ProfileOut(BaseModel):
+    """The signed-in user's own profile.
+
+    Deliberately excludes anything sensitive: no password hash, no session
+    token. ``avatar_url`` is ``None`` while the initials are shown.
+    """
+
+    id: str
+    full_name: str
+    email: str
+    role: str = "user"
+    is_active: bool = True
+    theme_preference: str = "light"
+    avatar_url: Optional[str] = None
+    created_at: Optional[datetime] = None
+    last_login_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class ProfileUpdateRequest(BaseModel):
+    """Editable profile fields. Email and role are intentionally absent."""
+
+    full_name: str = Field(min_length=1, max_length=80)
+
+    @field_validator("full_name")
+    @classmethod
+    def _clean_name(cls, value: str) -> str:
+        name = " ".join((value or "").split())
+        if len(name) < 2:
+            raise ValueError("Please enter your full name.")
+        return name
+
+
+class PasswordChangeRequest(BaseModel):
+    """Change the account password after proving the current one."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+    confirm_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("confirm_password")
+    @classmethod
+    def _passwords_match(cls, value: str, info) -> str:
+        new_password = info.data.get("new_password")
+        if new_password is not None and value != new_password:
+            raise ValueError("The two passwords do not match.")
+        return value
+
+
+class ThemeUpdateRequest(BaseModel):
+    """The appearance preference: ``light``, ``dark`` or ``system``."""
+
+    theme: str
+
+    @field_validator("theme")
+    @classmethod
+    def _known_theme(cls, value: str) -> str:
+        theme = (value or "").strip().lower()
+        if theme not in ("light", "dark", "system"):
+            raise ValueError("Unknown theme preference.")
+        return theme

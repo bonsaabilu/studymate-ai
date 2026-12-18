@@ -8,9 +8,299 @@
       name="description"
       content="StudyMate AI: upload your notes and PDFs, then chat, summarize and quiz yourself with answers grounded in your own documents."
     />
+    <!--
+      Apply the saved appearance BEFORE the stylesheet renders so there is no
+      flash of the wrong theme. The value is re-synced from the account after
+      sign-in (see app.js), but this first paint uses the local preference.
+    -->
+    <script>
+      (function () {
+        try {
+          var pref = localStorage.getItem("sm-theme") || "light";
+          var dark =
+            pref === "dark" ||
+            (pref === "system" &&
+              window.matchMedia &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          if (dark) document.documentElement.classList.add("theme-dark");
+          document.documentElement.setAttribute("data-theme", pref);
+        } catch (e) {
+          /* private mode — ignore */
+        }
+      })();
+    </script>
     <link rel="stylesheet" href="/static/css/styles.css" />
   </head>
-  <body>
+  <body class="auth-loading">
+    <!-- ================= AUTH: loading splash ================= -->
+    <div class="auth-loader" id="auth-loader">
+      <span class="spinner"></span>
+      <span>Loading StudyMate AI…</span>
+    </div>
+
+    <!-- ================= AUTH: sign in / sign up ================= -->
+    <div class="auth-screen" id="auth-screen">
+      <section class="auth-visual">
+        <div class="auth-orbs" aria-hidden="true">
+          <span class="orb orb-1"></span>
+          <span class="orb orb-2"></span>
+          <span class="orb orb-3"></span>
+        </div>
+
+        <div class="auth-visual-inner">
+          <div class="auth-brand">
+            <div class="brand-logo">SM</div>
+            <div class="brand-text">
+              <strong>StudyMate AI</strong>
+              <span>RAG Study Assistant</span>
+            </div>
+          </div>
+
+          <h2 class="auth-headline">
+            Turn your own notes into an intelligent study partner.
+          </h2>
+          <p class="auth-lead">
+            Upload PDFs, slides and hand-written notes, then chat with them,
+            generate summaries, build quizzes and revise for exams — every answer
+            grounded in your own documents.
+          </p>
+
+          <ul class="auth-points">
+            <li>
+              <span class="tick"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M20 6 9 17l-5-5" /></svg
+              ></span>
+              Answers grounded in your documents
+            </li>
+            <li>
+              <span class="tick"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M20 6 9 17l-5-5" /></svg
+              ></span>
+              Local embeddings — your files stay on your machine
+            </li>
+            <li>
+              <span class="tick"
+                ><svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M20 6 9 17l-5-5" /></svg
+              ></span>
+              Summaries, quizzes and an autonomous study agent
+            </li>
+          </ul>
+
+          <div class="auth-float" aria-hidden="true">
+            <div class="float-card">
+              <span class="float-dot"></span>
+              <div>
+                <strong>Photobiology.pdf</strong>
+                <small>191 chunks indexed</small>
+              </div>
+            </div>
+            <div class="float-card float-card-alt">
+              <span class="float-dot"></span>
+              <div>
+                <strong>Short summary ready</strong>
+                <small>grounded · 6 sources</small>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="auth-panel">
+        <div class="auth-card">
+          <!-- ---------- Sign in ---------- -->
+          <form class="auth-form" id="signin-form" novalidate>
+            <h1>Welcome back</h1>
+            <p class="auth-sub">Sign in to continue to your study workspace.</p>
+
+            <div class="auth-error" id="signin-error" hidden></div>
+
+            <label class="auth-field">
+              <span>Email address</span>
+              <input
+                type="email"
+                id="signin-email"
+                autocomplete="email"
+                placeholder="you@example.com"
+              />
+            </label>
+
+            <label class="auth-field">
+              <span>Password</span>
+              <div class="pw-wrap">
+                <input
+                  type="password"
+                  id="signin-password"
+                  autocomplete="current-password"
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  class="pw-toggle"
+                  data-target="signin-password"
+                  aria-label="Show password"
+                  title="Show / hide password"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+            </label>
+
+            <div class="auth-row">
+              <label class="auth-check">
+                <input type="checkbox" id="signin-remember" />
+                <span>Remember me</span>
+              </label>
+            </div>
+
+            <button type="submit" class="btn primary auth-submit" id="signin-submit">
+              Sign in
+            </button>
+
+            <p class="auth-alt">
+              New to StudyMate AI?
+              <button type="button" class="link-btn" id="go-signup">
+                Create an account
+              </button>
+            </p>
+          </form>
+
+          <!-- ---------- Sign up ---------- -->
+          <form class="auth-form" id="signup-form" hidden novalidate>
+            <h1>Create your account</h1>
+            <p class="auth-sub">Start studying smarter in under a minute.</p>
+
+            <div class="auth-error" id="signup-error" hidden></div>
+
+            <label class="auth-field">
+              <span>Full name</span>
+              <input
+                type="text"
+                id="signup-name"
+                autocomplete="name"
+                placeholder="e.g. Ada Lovelace"
+              />
+            </label>
+
+            <label class="auth-field">
+              <span>Email address</span>
+              <input
+                type="email"
+                id="signup-email"
+                autocomplete="email"
+                placeholder="you@example.com"
+              />
+            </label>
+
+            <label class="auth-field">
+              <span>Password</span>
+              <div class="pw-wrap">
+                <input
+                  type="password"
+                  id="signup-password"
+                  autocomplete="new-password"
+                  placeholder="At least 8 characters"
+                />
+                <button
+                  type="button"
+                  class="pw-toggle"
+                  data-target="signup-password"
+                  aria-label="Show password"
+                  title="Show / hide password"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+              <small class="auth-hint">Use at least 8 characters.</small>
+            </label>
+
+            <label class="auth-field">
+              <span>Confirm password</span>
+              <div class="pw-wrap">
+                <input
+                  type="password"
+                  id="signup-confirm"
+                  autocomplete="new-password"
+                  placeholder="Re-enter your password"
+                />
+                <button
+                  type="button"
+                  class="pw-toggle"
+                  data-target="signup-confirm"
+                  aria-label="Show password"
+                  title="Show / hide password"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                </button>
+              </div>
+            </label>
+
+            <button type="submit" class="btn primary auth-submit" id="signup-submit">
+              Create account
+            </button>
+
+            <p class="auth-alt">
+              Already have an account?
+              <button type="button" class="link-btn" id="go-signin">Sign in</button>
+            </p>
+          </form>
+        </div>
+      </section>
+    </div>
+
     <div class="app">
       <!-- ================= SIDEBAR ================= -->
       <aside class="sidebar" id="sidebar">
@@ -144,6 +434,39 @@
           <span class="nav-text">Exam Preparation</span>
         </button>
 
+        <div class="nav-section">Account</div>
+        <button class="nav-item" data-view="profile" data-label="My Profile">
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20a8 8 0 0 1 16 0" />
+          </svg>
+          <span class="nav-text">My Profile</span>
+        </button>
+        <button class="nav-item" data-view="account" data-label="Account Settings">
+          <svg
+            class="nav-icon"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6z" />
+            <path d="M12 8v4" />
+            <path d="M12 15h.01" />
+          </svg>
+          <span class="nav-text">Account Settings</span>
+        </button>
+
         <div class="nav-section">System</div>
         <button class="nav-item" data-view="settings" data-label="Settings">
           <svg
@@ -162,6 +485,30 @@
           </svg>
           <span class="nav-text">Settings</span>
         </button>
+
+        <!-- Shown only when the signed-in account has the administrator role. -->
+        <div class="admin-nav hidden" id="admin-nav">
+          <div class="nav-section">Administration</div>
+          <button
+            class="nav-item"
+            data-view="admin"
+            data-label="Admin Dashboard"
+          >
+            <svg
+              class="nav-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.9"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6z" />
+              <path d="M9.5 12.5l1.8 1.8 3.4-3.6" />
+            </svg>
+            <span class="nav-text">Admin Dashboard</span>
+          </button>
+        </div>
 
         <div class="sidebar-footer">
           <div>
@@ -219,6 +566,36 @@
             </div>
           </div>
           <div class="topbar-right">
+            <button
+              class="icon-btn theme-btn"
+              id="theme-btn"
+              title="Switch between light and dark theme"
+              aria-label="Switch theme"
+            >
+              <svg
+                class="icon-moon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+              </svg>
+              <svg
+                class="icon-sun"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+            </button>
             <button class="btn small" id="refresh-btn">
               <svg
                 viewBox="0 0 24 24"
@@ -233,7 +610,112 @@
               </svg>
               Refresh
             </button>
-            <div class="avatar" title="StudyMate AI — local workspace">SM</div>
+            <div class="user-menu-wrap" id="user-menu-wrap">
+              <button
+                class="user-chip"
+                id="user-chip"
+                aria-haspopup="true"
+                aria-expanded="false"
+                title=""
+              >
+                <span class="avatar" id="user-avatar">SM</span>
+                <span class="user-name" id="user-name">Student</span>
+                <svg
+                  class="chev"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+              <div class="user-menu" id="user-menu" hidden>
+                <div class="user-menu-head">
+                  <span class="avatar" id="user-menu-avatar">SM</span>
+                  <div class="user-menu-id">
+                    <strong id="user-menu-name">Student</strong>
+                    <small id="user-menu-email"></small>
+                  </div>
+                </div>
+                <button class="user-menu-item" data-view="profile">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <circle cx="12" cy="8" r="4" />
+                    <path d="M4 20a8 8 0 0 1 16 0" />
+                  </svg>
+                  My Profile
+                </button>
+                <button class="user-menu-item" data-view="account">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <circle cx="12" cy="12" r="3" />
+                    <path
+                      d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 9 19.4a1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.6 9a1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"
+                    />
+                  </svg>
+                  Account Settings
+                </button>
+                <button class="user-menu-item" data-menu-theme>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+                  </svg>
+                  Theme Settings
+                </button>
+                <div class="user-menu-sep"></div>
+                <button class="user-menu-item danger" data-menu-logout>
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                    <path d="m16 17 5-5-5-5" />
+                    <path d="M21 12H9" />
+                  </svg>
+                  Sign Out
+                </button>
+              </div>
+            </div>
+            <button class="btn small ghost" id="logout-btn" title="Sign out">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <path d="m16 17 5-5-5-5" />
+                <path d="M21 12H9" />
+              </svg>
+              Sign out
+            </button>
           </div>
         </header>
 
@@ -845,6 +1327,439 @@
                 </ol>
               </div>
             </div>
+          </section>
+
+          <!-- ============ 9. MY PROFILE ============ -->
+          <section class="view" id="view-profile">
+            <div class="card accent violet lift profile-hero">
+              <div class="profile-hero-main">
+                <span class="profile-avatar" id="profile-avatar">SM</span>
+                <div class="profile-hero-text">
+                  <h2 id="profile-name">—</h2>
+                  <div class="muted" id="profile-email"></div>
+                  <div class="profile-hero-meta">
+                    <span class="role-pill" id="profile-role">Student</span>
+                    <span id="profile-status"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="profile-avatar-actions">
+                <input
+                  type="file"
+                  id="avatar-input"
+                  class="hidden"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                />
+                <button class="btn small" id="avatar-upload-btn">
+                  Upload picture
+                </button>
+                <button class="btn small ghost" id="avatar-remove-btn">
+                  Remove
+                </button>
+              </div>
+            </div>
+
+            <div class="grid cols-2">
+              <div class="card accent blue lift">
+                <div class="card-head"><h3>Account details</h3></div>
+                <div class="profile-facts" id="profile-facts"></div>
+              </div>
+
+              <div class="card accent emerald lift">
+                <div class="card-head"><h3>Edit profile</h3></div>
+                <form id="profile-form" novalidate>
+                  <div class="field">
+                    <label for="profile-fullname">Full name</label>
+                    <input
+                      type="text"
+                      id="profile-fullname"
+                      autocomplete="name"
+                      maxlength="80"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="profile-email-readonly">Email address</label>
+                    <input type="email" id="profile-email-readonly" disabled />
+                    <div class="hint">
+                      Email changes are not available yet — contact an
+                      administrator if you need to update it.
+                    </div>
+                  </div>
+                  <div class="btn-row">
+                    <button type="submit" class="btn primary" id="profile-save-btn">
+                      Save changes
+                    </button>
+                    <button type="button" class="btn ghost" id="profile-reset-btn">
+                      Reset
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </section>
+
+          <!-- ============ 10. ACCOUNT SETTINGS ============ -->
+          <section class="view" id="view-account">
+            <div class="grid cols-2">
+              <div
+                class="card accent violet lift"
+                id="account-appearance-card"
+              >
+                <div class="card-head">
+                  <h3>Appearance</h3>
+                  <span class="muted">Saved to your account</span>
+                </div>
+                <p class="muted">
+                  Choose how StudyMate AI looks. “System” follows your device
+                  setting automatically.
+                </p>
+                <div class="theme-choices" id="theme-choices">
+                  <button
+                    type="button"
+                    class="theme-choice"
+                    data-theme-choice="light"
+                    aria-pressed="false"
+                  >
+                    <span class="theme-preview light" aria-hidden="true"></span>
+                    <strong>Light</strong>
+                    <small>Bright and clean</small>
+                  </button>
+                  <button
+                    type="button"
+                    class="theme-choice"
+                    data-theme-choice="dark"
+                    aria-pressed="false"
+                  >
+                    <span class="theme-preview dark" aria-hidden="true"></span>
+                    <strong>Dark</strong>
+                    <small>Easy on the eyes</small>
+                  </button>
+                  <button
+                    type="button"
+                    class="theme-choice"
+                    data-theme-choice="system"
+                    aria-pressed="false"
+                  >
+                    <span class="theme-preview system" aria-hidden="true"></span>
+                    <strong>System</strong>
+                    <small>Match your device</small>
+                  </button>
+                </div>
+              </div>
+
+              <div class="card accent emerald lift">
+                <div class="card-head"><h3>Account information</h3></div>
+                <div class="profile-facts" id="account-facts"></div>
+                <div class="btn-row" style="margin-top: 14px">
+                  <button class="btn" id="account-signout-btn">Sign out</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card accent blue lift">
+              <div class="card-head">
+                <h3>Change password</h3>
+                <span class="muted">At least 8 characters</span>
+              </div>
+              <div class="form-error" id="password-error" hidden></div>
+              <form id="password-form" novalidate>
+                <div class="grid cols-3">
+                  <div class="field">
+                    <label for="password-current">Current password</label>
+                    <input
+                      type="password"
+                      id="password-current"
+                      autocomplete="current-password"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="password-new">New password</label>
+                    <input
+                      type="password"
+                      id="password-new"
+                      autocomplete="new-password"
+                    />
+                  </div>
+                  <div class="field">
+                    <label for="password-confirm">Confirm new password</label>
+                    <input
+                      type="password"
+                      id="password-confirm"
+                      autocomplete="new-password"
+                    />
+                  </div>
+                </div>
+                <div class="btn-row" style="margin-top: 4px">
+                  <button type="submit" class="btn primary" id="password-save-btn">
+                    Update password
+                  </button>
+                </div>
+              </form>
+            </div>
+          </section>
+
+          <!-- ============ 11. ADMIN DASHBOARD (administrators only) ============ -->
+          <section class="view" id="view-admin">
+            <div class="admin-topbar">
+              <div>
+                <h2 class="admin-h2">Admin dashboard</h2>
+                <p class="muted">
+                  Monitor accounts, sign-in sessions and application activity.
+                </p>
+              </div>
+              <button class="btn small" id="admin-reload-btn">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+                  <path d="M21 3v6h-6" />
+                </svg>
+                Refresh data
+              </button>
+            </div>
+
+            <div class="grid cols-3">
+              <div class="stat violet">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M22 21v-2a4 4 0 0 0-3-3.9" />
+                  </svg>
+                </div>
+                <div class="label">Total users</div>
+                <div class="value" id="adm-total-users">—</div>
+                <div class="hint" id="adm-users-hint">Registered accounts</div>
+              </div>
+              <div class="stat blue">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M5 12.5a7 7 0 1 1 14 0" />
+                    <path d="M12 12.5v4" />
+                    <path d="M3 20h18" />
+                  </svg>
+                </div>
+                <div class="label">Active sessions</div>
+                <div class="value" id="adm-active-sessions">—</div>
+                <div class="hint">Signed-in devices</div>
+              </div>
+              <div class="stat emerald">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                    <circle cx="9" cy="7" r="4" />
+                    <path d="M19 8v6M22 11h-6" />
+                  </svg>
+                </div>
+                <div class="label">New registrations</div>
+                <div class="value" id="adm-new-users">—</div>
+                <div class="hint">Last 7 days</div>
+              </div>
+              <div class="stat cyan">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M14 3v5h5" />
+                    <path
+                      d="M6 2h8l5 5v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z"
+                    />
+                  </svg>
+                </div>
+                <div class="label">Documents uploaded</div>
+                <div class="value" id="adm-documents">—</div>
+                <div class="hint">Across all accounts</div>
+              </div>
+              <div class="stat amber">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path
+                      d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2z"
+                    />
+                  </svg>
+                </div>
+                <div class="label">Questions asked</div>
+                <div class="value" id="adm-questions">—</div>
+                <div class="hint">Tutor and agent</div>
+              </div>
+              <div class="stat violet">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                </div>
+                <div class="label">Disabled accounts</div>
+                <div class="value" id="adm-disabled">—</div>
+                <div class="hint">Blocked from signing in</div>
+              </div>
+              <div class="stat blue">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M12 3l7 3v6c0 4.2-2.8 7.6-7 9-4.2-1.4-7-4.8-7-9V6z" />
+                    <path d="M9.5 12.5l1.8 1.8 3.4-3.6" />
+                  </svg>
+                </div>
+                <div class="label">Administrators</div>
+                <div class="value" id="adm-admins">—</div>
+                <div class="hint">Full-access accounts</div>
+              </div>
+              <div class="stat emerald">
+                <div class="stat-icon">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                </div>
+                <div class="label">Active users</div>
+                <div class="value" id="adm-active-users">—</div>
+                <div class="hint">Able to sign in</div>
+              </div>
+            </div>
+
+            <div class="grid cols-2">
+              <div class="card accent violet lift">
+                <div class="card-head">
+                  <h3>Recent activity</h3>
+                  <span class="muted">Latest events</span>
+                </div>
+                <div id="admin-activity"></div>
+              </div>
+              <div class="card accent blue lift">
+                <div class="card-head"><h3>Newest accounts</h3></div>
+                <div id="admin-recent-users"></div>
+              </div>
+            </div>
+
+            <div class="card accent cyan lift">
+              <div class="card-head">
+                <h3>User management</h3>
+                <span class="muted" id="admin-users-total"></span>
+              </div>
+              <div class="admin-toolbar">
+                <div class="admin-search">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <circle cx="11" cy="11" r="7" />
+                    <path d="m20 20-3.2-3.2" />
+                  </svg>
+                  <input
+                    type="search"
+                    id="admin-search"
+                    placeholder="Search by name or email…"
+                    autocomplete="off"
+                  />
+                </div>
+                <select id="admin-status" title="Filter by account status">
+                  <option value="all">All accounts</option>
+                  <option value="active">Active</option>
+                  <option value="disabled">Disabled</option>
+                </select>
+                <button class="btn small primary" id="admin-search-btn">
+                  Search
+                </button>
+              </div>
+              <div id="admin-users"></div>
+              <div class="admin-pager" id="admin-pager"></div>
+            </div>
+
+            <div class="admin-drawer-backdrop" id="admin-drawer-backdrop"></div>
+            <aside
+              class="admin-drawer"
+              id="admin-drawer"
+              aria-hidden="true"
+              aria-label="User profile"
+            >
+              <div class="admin-drawer-head">
+                <div class="admin-drawer-id">
+                  <span class="avatar" id="admin-detail-avatar">—</span>
+                  <div>
+                    <h3 id="admin-detail-name">—</h3>
+                    <div class="muted" id="admin-detail-email"></div>
+                  </div>
+                </div>
+                <button
+                  class="icon-btn"
+                  id="admin-drawer-close"
+                  aria-label="Close profile"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  >
+                    <path d="M6 6l12 12M18 6 6 18" />
+                  </svg>
+                </button>
+              </div>
+              <div class="admin-drawer-body" id="admin-detail-body"></div>
+            </aside>
           </section>
         </div>
       </div>

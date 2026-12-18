@@ -62,15 +62,34 @@ class Settings(BaseSettings):
     top_k: int = 5            # how many chunks to retrieve per question
     chroma_collection: str = "studymate_chunks"
 
+    # --- Authentication ---
+    auth_session_days: int = 14        # lifetime of a "remember me" session
+    auth_session_hours: int = 12       # lifetime when "remember me" is off
+    auth_cookie_name: str = "studymate_session"
+    auth_cookie_secure: bool = False   # set True when the app is served over HTTPS
+    auth_min_password_length: int = 8
+
+    # --- Admin dashboard ---
+    # Optional convenience: on start-up, the account with this email is granted
+    # (or re-granted) the administrator role. Leave it empty and promote an
+    # account once with ``python -m app.promote_admin <email>`` instead.
+    admin_email: str = ""
+
     # --- File storage ---
     upload_dir: Path = DATA_DIR / "uploads"
     chroma_dir: Path = DATA_DIR / "chroma"
+    avatar_dir: Path = DATA_DIR / "avatars"     # profile pictures (one small image per user)
     sqlite_path: Path = DATA_DIR / "studymate.db"
     max_upload_mb: int = 25
+    max_avatar_mb: int = 2                       # profile pictures are deliberately small
 
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def max_avatar_bytes(self) -> int:
+        return self.max_avatar_mb * 1024 * 1024
 
     @property
     def allowed_extensions(self) -> List[str]:
@@ -78,7 +97,7 @@ class Settings(BaseSettings):
 
     def ensure_dirs(self) -> None:
         """Create the runtime folders if they do not exist yet."""
-        for path in (DATA_DIR, self.upload_dir, self.chroma_dir):
+        for path in (DATA_DIR, self.upload_dir, self.chroma_dir, self.avatar_dir):
             path.mkdir(parents=True, exist_ok=True)
 
 

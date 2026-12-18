@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from app import __version__
 from app.config import get_settings
-from app.database import ChatMessage, ChatSession, Document, StudyArtifact, get_db
+from app.database import ChatMessage, ChatSession, Document, StudyArtifact, User, get_db
 from app.rag.vectorstore import get_vector_store
 from app.schemas import DocumentOut, HealthOut, PublicSettings, StatsOut
+from app.services.auth import get_current_user
 
 router = APIRouter(prefix="/api", tags=["system"])
 
@@ -31,7 +32,10 @@ def health(db: Session = Depends(get_db)) -> HealthOut:
 
 
 @router.get("/stats", response_model=StatsOut)
-def stats(db: Session = Depends(get_db)) -> StatsOut:
+def stats(
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> StatsOut:
     """Counts used by the dashboard."""
     recent = db.query(Document).order_by(Document.uploaded_at.desc()).limit(5).all()
     return StatsOut(
